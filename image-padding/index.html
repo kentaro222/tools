@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画像の余白ツール</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #231d39;
+    --muted: #625a74;
+    --purple: #542db8;
+    --pale: #f0eaff;
+    --line: #e2daef;
+    --white: #fff;
+    --check: conic-gradient(#e4deed 25%, #faf8ff 0 50%, #e4deed 0 75%, #faf8ff 0) 0 0 / 16px 16px;
+    font: 16px/1.6 system-ui, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: #f8f6fc; color: var(--ink); }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 3px solid #9464ee; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  .wrap { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
+  header { background: #fff; border-bottom: 1px solid var(--line); }
+  header .wrap { min-height: 66px; display: flex; align-items: center; gap: 10px; font-weight: 750; }
+  .mark { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 9px; color: white; background: var(--purple); }
+  .mark::before { content: ""; width: 17px; height: 17px; border: 1px dashed currentColor; border-radius: 3px; background: linear-gradient(currentColor,currentColor) center / 7px 7px no-repeat; }
+  main { padding-block: 40px 48px; }
+  .intro { margin-bottom: 28px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(1.9rem, 5vw, 3.1rem); line-height: 1.16; letter-spacing: -.05em; margin-bottom: 10px; }
+  .intro p, .hint { color: var(--muted); }
+  .layout { display: grid; grid-template-columns: minmax(320px, 390px) minmax(0, 1fr); gap: 22px; align-items: start; }
+  .card { background: var(--white); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 4px 20px #33215106; }
+  form { padding: 22px; }
+  fieldset { border: 0; margin: 0; min-width: 0; padding: 16px 0 0; }
+  fieldset + fieldset { margin-top: 18px; border-top: 1px solid var(--line); }
+  legend { float: left; padding: 0; font-weight: 750; }
+  .fields { clear: both; padding-top: 8px; }
+  .pixel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .pixel { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; min-height: 43px; gap: 4px; font-size: .875rem; }
+  .pixel > span:first-child { white-space: nowrap; font-weight: 650; }
+  .pixel input { width: 0; flex: 1; min-width: 0; background: transparent; border: 0; color: var(--ink); text-align: right; border-radius: 3px; appearance: textfield; }
+  .pixel input::-webkit-inner-spin-button { appearance: none; }
+  .unit { color: var(--muted); font-size: .75rem; }
+  .segmented { display: flex; gap: 3px; padding: 3px; background: #f4f0f9; border: 1px solid #eee7f7; border-radius: 10px; }
+  .segmented label { position: relative; flex: 1; min-width: 0; text-align: center; cursor: pointer; }
+  .segmented input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .segmented span { display: block; padding: 6px 3px; border-radius: 7px; color: var(--muted); font-size: .875rem; font-weight: 600; }
+  .segmented input:checked + span { background: white; color: var(--purple); box-shadow: 0 1px 4px #32136a1c; }
+  .segmented input:focus-visible + span { outline: 3px solid #9464ee; }
+  .detail { margin-top: 9px; display: flex; align-items: center; gap: 8px; }
+  .detail input[type=text] { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+  .detail input[type=color] { width: 40px; height: 36px; padding: 3px; flex: none; border: 1px solid var(--line); border-radius: 7px; background: white; cursor: pointer; }
+  .hint { margin-top: 7px; font-size: .8125rem; overflow-wrap: anywhere; }
+  .primary, .select, .quiet, .remove { border: 0; border-radius: 9px; font-size: .875rem; font-weight: 750; }
+  .primary { display: block; width: 100%; margin-top: 20px; padding: 11px 12px; background: var(--purple); color: white; }
+  .primary:not(:disabled):hover { background: #452295; }
+  .primary:disabled { background: #eee8f8; color: #645774; }
+  #status:empty { margin: 0; }
+  #status.error, .problem { color: #a11e44; }
+  .workspace { display: grid; gap: 16px; }
+  .drop { border: 1px dashed #a790d6; min-height: 115px; background: #f3edff; border-radius: 17px; display: flex; align-items: center; gap: 13px; padding: 19px; }
+  .drop.over { border-style: solid; border-color: var(--purple); background: #e6d9ff; }
+  .drop.disabled { opacity: .65; }
+  .file-mark { flex: none; width: 39px; height: 39px; display: grid; place-items: center; border: 1px solid #d7c8ef; border-radius: 11px; background: white; color: var(--purple); font-size: 1.5rem; line-height: 1; }
+  .drop-copy { flex: 1; min-width: 0; }
+  .drop-copy strong { font-size: .9375rem; display: block; }
+  .drop-copy .hint { margin: 1px 0 0; }
+  .select { padding: 8px 13px; background: white; color: var(--purple); border: 1px solid #dbcdef; }
+  .select:hover { background: #faf7ff; }
+  .panel { padding: 17px; min-width: 0; }
+  .panel-head { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; margin-bottom: 11px; }
+  h2 { font-size: 1rem; font-weight: 750; }
+  .board { min-height: 250px; padding: 20px; border-radius: 12px; background: var(--check); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; overflow: hidden; }
+  #preview { display: block; max-width: 100%; max-height: 300px; width: auto; height: auto; outline: 1px solid #44326870; }
+  .empty { max-width: 100%; text-align: center; border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 13px; font-size: .875rem; color: var(--muted); }
+  .preview-meta { display: flex; gap: 8px; justify-content: space-between; margin-top: 9px; font-size: .8125rem; color: var(--muted); }
+  #previewName { overflow-wrap: anywhere; }
+  #previewSize { white-space: nowrap; }
+  .quiet { padding: 3px 6px; background: transparent; color: var(--purple); }
+  .quiet:hover, .remove:hover { background: var(--pale); }
+  .files { list-style: none; margin: 0; padding: 0; max-height: 270px; overflow: auto; }
+  .file-row { display: flex; align-items: stretch; gap: 5px; padding: 3px 2px; }
+  .file-row + .file-row { border-top: 1px solid #f0eaf7; }
+  .file-link { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; padding: 5px; border: 1px solid transparent; border-radius: 7px; background: white; text-align: left; color: var(--ink); }
+  .file-link[aria-pressed=true] { background: var(--pale); border-color: #e4d8fb; }
+  .thumb { flex: none; width: 36px; height: 34px; object-fit: contain; background: var(--check); border-radius: 4px; }
+  .file-copy { min-width: 0; font-size: .875rem; }
+  .filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .file-meta { display: block; color: var(--muted); font-size: .75rem; }
+  .remove { width: 34px; flex: none; color: var(--muted); background: transparent; font-size: 1.1rem; }
+  footer { padding-top: 17px; color: var(--muted); text-align: center; font-size: .8125rem; }
+  @media (max-width: 740px) {
+    .wrap { width: calc(100% - 28px); }
+    main { padding-top: 27px; }
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .workspace { display: contents; }
+    .drop { grid-row: 1; }
+    form { grid-row: 2; }
+  }
+  @media (max-width: 390px) {
+    .drop { flex-wrap: wrap; padding: 12px; }
+    .file-mark { display: none; }
+    .drop-copy { flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+<header><div class="wrap"><span class="mark" aria-hidden="true"></span>画像の余白ツール</div></header>
+<main class="wrap">
+  <div class="intro">
+    <h1>画像に余白をまとめて追加</h1>
+    <p>上下左右をピクセル単位で指定し、加工した画像をZIPで保存できます。</p>
+  </div>
+  <div class="layout">
+    <form id="settings" class="card">
+      <h2>余白の設定</h2>
+      <fieldset>
+        <legend>余白の幅</legend>
+        <div class="fields pixel-grid">
+          <label class="pixel"><span>上</span><input name="top" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
+          <label class="pixel"><span>下</span><input name="bottom" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
+          <label class="pixel"><span>左</span><input name="left" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
+          <label class="pixel"><span>右</span><input name="right" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>余白の色</legend>
+        <div class="fields">
+          <div class="segmented">
+            <label><input type="radio" name="fill" value="transparent" checked><span>透過</span></label>
+            <label><input type="radio" name="fill" value="solid"><span>指定色</span></label>
+          </div>
+          <div id="colorFields" class="detail" hidden>
+            <input type="color" name="picker" value="#ffffff" aria-label="色を選ぶ">
+            <input type="text" name="hex" value="#FFFFFF" maxlength="7" pattern="#[0-9a-fA-F]{6}" aria-label="余白の色の16進数コード" spellcheck="false" required disabled>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>ファイル名</legend>
+        <div class="fields">
+          <div class="segmented">
+            <label><input type="radio" name="naming" value="original" checked><span>元の名前</span></label>
+            <label><input type="radio" name="naming" value="prefix"><span>先頭に追加</span></label>
+            <label><input type="radio" name="naming" value="suffix"><span>末尾に追加</span></label>
+          </div>
+          <div id="affixFields" class="detail" hidden>
+            <input type="text" name="affix" placeholder="例：_余白" maxlength="100" aria-label="追加する文字列" disabled>
+          </div>
+          <p class="hint" id="example"></p>
+        </div>
+      </fieldset>
+      <button class="primary" id="download" type="submit" disabled>ZIPをダウンロード</button>
+      <p class="hint" id="status" role="status" aria-live="polite"></p>
+    </form>
+    <div class="workspace">
+      <section class="drop" id="drop" aria-label="画像の追加">
+        <span class="file-mark" aria-hidden="true">＋</span>
+        <div class="drop-copy"><strong>画像をドラッグ＆ドロップ</strong><p class="hint">複数選択できます</p></div>
+        <button type="button" class="select" id="choose">画像を選択</button>
+        <input type="file" id="picker" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg,.ico,.tif,.tiff,.heic,.heif" multiple hidden>
+      </section>
+      <section class="card panel" aria-labelledby="previewTitle">
+        <div class="panel-head"><h2 id="previewTitle">プレビュー</h2></div>
+        <div class="board">
+          <canvas id="preview" role="img" aria-label="余白を追加した画像のプレビュー" hidden></canvas>
+          <p id="previewEmpty" class="empty">画像を追加すると、ここで仕上がりを確認できます。</p>
+        </div>
+        <div class="preview-meta" id="previewMeta" hidden><span id="previewName"></span><span id="previewSize"></span></div>
+      </section>
+      <section class="card panel" aria-labelledby="filesTitle" id="filePanel" hidden>
+        <div class="panel-head"><h2 id="filesTitle">選択した画像</h2><button type="button" class="quiet" id="clear">すべて削除</button></div>
+        <ul class="files" id="files"></ul>
+      </section>
+    </div>
+  </div>
+  <footer>画像はブラウザ内で処理されます。JPEGに透過の余白を追加する場合はPNGで保存します。</footer>
+</main>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+const settings = byId("settings");
+const fields = settings.elements;
+const filePicker = byId("picker");
+const preview = byId("preview");
+const directions = ["top", "bottom", "left", "right"];
+const rows = new Map();
+let selected = null;
+let busy = false;
+let nextId = 0;
+let previewVersion = 0;
+let previewFrame = 0;
+let dragDepth = 0;
+
+function config() {
+  const padding = Object.fromEntries(directions.map(side => [side, fields[side].valueAsNumber]));
+  return {
+    ...padding,
+    color: fields.fill.value === "solid" ? fields.hex.value : null,
+    naming: fields.naming.value,
+    affix: fields.affix.value
+  };
+}
+
+function dimensions(image, options) {
+  return {
+    width: image.width + options.left + options.right,
+    height: image.height + options.top + options.bottom
+  };
+}
+
+function outputFormat(file, options) {
+  const extension = file.name.match(/\.([^.]+)$/)?.[1] ?? "";
+  const type = extension.toLowerCase();
+  const hasPadding = directions.some(side => options[side] > 0);
+  if ((type === "jpg" || type === "jpeg") &&
+      (file.type === "image/jpeg" || !file.type) && (options.color || !hasPadding)) {
+    return { extension, mime: "image/jpeg" };
+  }
+  if (type === "webp" && (file.type === "image/webp" || !file.type)) {
+    return { extension, mime: "image/webp" };
+  }
+  return { extension: type === "png" ? extension : "png", mime: "image/png" };
+}
+
+function outputName(file, options, extension) {
+  const dot = file.name.lastIndexOf(".");
+  const stem = dot > 0 ? file.name.slice(0, dot) : file.name;
+  const prefix = options.naming === "prefix" ? options.affix : "";
+  const suffix = options.naming === "suffix" ? options.affix : "";
+  const sanitized = (prefix + stem + suffix)
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+    .replace(/^[. ]+|[. ]+$/g, "");
+  const basename = sanitized || "image";
+  const portable = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(basename)
+    ? "_" + basename : basename;
+  const encoder = new TextEncoder();
+  let trimmed = "";
+  let byteCount = 0;
+  for (const character of portable) {
+    byteCount += encoder.encode(character).length;
+    if (byteCount > 230) break;
+    trimmed += character;
+  }
+  return trimmed + "." + extension;
+}
+
+function uniqueName(name, used) {
+  const dot = name.lastIndexOf(".");
+  const normalize = value => value.normalize("NFC").toLowerCase();
+  let candidate = name;
+  for (let number = 2; used.has(normalize(candidate)); number++) {
+    candidate = name.slice(0, dot) + "_" + number + name.slice(dot);
+  }
+  used.add(normalize(candidate));
+  return candidate;
+}
+
+function paint(canvas, image, options, scale = 1) {
+  const { width, height } = dimensions(image, options);
+  canvas.width = Math.max(1, Math.ceil(width * scale));
+  canvas.height = Math.max(1, Math.ceil(height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("画像を描画できませんでした");
+  context.scale(canvas.width / width, canvas.height / height);
+  if (options.color) {
+    context.fillStyle = options.color;
+    context.fillRect(0, 0, width, options.top);
+    context.fillRect(0, options.top + image.height, width, options.bottom);
+    context.fillRect(0, options.top, options.left, image.height);
+    context.fillRect(options.left + image.width, options.top, options.right, image.height);
+  }
+  context.drawImage(image.source, options.left, options.top, image.width, image.height);
+}
+
+async function decode(row) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const source = await createImageBitmap(row.file);
+      return { source, width: source.width, height: source.height, release: () => source.close() };
+    } catch {
+      // The image element can open some formats that ImageBitmap cannot.
+    }
+  }
+  const source = new Image();
+  source.src = row.url;
+  await source.decode();
+  return { source, width: source.naturalWidth, height: source.naturalHeight, release() {} };
+}
+
+function showEmpty(message) {
+  preview.hidden = true;
+  byId("previewMeta").hidden = true;
+  byId("previewEmpty").textContent = message;
+  byId("previewEmpty").hidden = false;
+}
+
+async function renderPreview() {
+  const version = ++previewVersion;
+  const row = rows.get(selected);
+  if (!row) {
+    showEmpty("画像を追加すると、ここで仕上がりを確認できます。");
+    return;
+  }
+  if (!settings.checkValidity()) {
+    showEmpty("余白の幅または色の入力を確認してください。");
+    return;
+  }
+  const options = config();
+  if (row.error) {
+    showEmpty("この画像は読み込めませんでした。");
+    return;
+  }
+  let image;
+  try {
+    image = await decode(row);
+    if (version !== previewVersion) return;
+    const { width, height } = dimensions(image, options);
+    const scale = Math.min(1, 1000 / Math.max(width, height));
+    paint(preview, image, options, scale);
+    const format = outputFormat(row.file, options);
+    byId("previewName").textContent = outputName(row.file, options, format.extension);
+    byId("previewSize").textContent = width + " × " + height + " px";
+    byId("previewMeta").hidden = false;
+    byId("previewEmpty").hidden = true;
+    preview.hidden = false;
+  } catch {
+    if (version === previewVersion) showEmpty("この画像はプレビューできませんでした。");
+  } finally {
+    image?.release();
+  }
+}
+
+function queuePreview() {
+  previewVersion++;
+  cancelAnimationFrame(previewFrame);
+  previewFrame = requestAnimationFrame(renderPreview);
+}
+
+function updateSettings(event) {
+  const solid = fields.fill.value === "solid";
+  byId("colorFields").hidden = !solid;
+  fields.hex.disabled = !solid;
+  if (event?.target === fields.picker) fields.hex.value = fields.picker.value.toUpperCase();
+  if (event?.target === fields.hex && fields.hex.validity.valid) fields.picker.value = fields.hex.value;
+  const rename = fields.naming.value !== "original";
+  byId("affixFields").hidden = !rename;
+  fields.affix.disabled = !rename;
+  const options = config();
+  const example = { name: "sample.png", type: "image/png" };
+  byId("example").textContent = rename ? "例 " + outputName(example, options, "png") : "";
+  queuePreview();
+}
+
+function updateActions() {
+  byId("filePanel").hidden = rows.size === 0;
+  byId("filesTitle").textContent = "選択した画像（" + rows.size + "枚）";
+  byId("download").disabled = busy || !Array.from(rows.values()).some(row => row.ready);
+  byId("choose").disabled = busy;
+  byId("clear").disabled = busy;
+  byId("drop").classList.toggle("disabled", busy);
+  for (const row of rows.values()) {
+    row.button.setAttribute("aria-pressed", String(row.id === selected));
+    row.remove.disabled = busy;
+  }
+}
+
+function setStatus(message, error = false) {
+  byId("status").textContent = message;
+  byId("status").classList.toggle("error", error);
+}
+
+function selectRow(id) {
+  selected = id;
+  updateActions();
+  queuePreview();
+}
+
+function removeRow(id) {
+  if (busy) return;
+  const row = rows.get(id);
+  if (!row) return;
+  URL.revokeObjectURL(row.url);
+  row.element.remove();
+  rows.delete(id);
+  if (selected === id) selectRow(rows.keys().next().value ?? null);
+  else updateActions();
+  setStatus("");
+}
+
+function addFiles(files) {
+  if (busy || !files.length) return;
+  setStatus("");
+  const fragment = document.createDocumentFragment();
+  for (const file of files) {
+    const id = ++nextId;
+    const url = URL.createObjectURL(file);
+    const element = document.createElement("li");
+    element.className = "file-row";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "file-link";
+    button.addEventListener("click", () => selectRow(id));
+
+    const thumb = new Image();
+    thumb.className = "thumb";
+    thumb.alt = "";
+    const copy = document.createElement("span");
+    copy.className = "file-copy";
+    const name = document.createElement("span");
+    name.className = "filename";
+    name.textContent = file.name;
+    name.title = file.name;
+    const meta = document.createElement("span");
+    meta.className = "file-meta";
+    meta.textContent = "読み込み中";
+    copy.append(name, meta);
+    button.append(thumb, copy);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", file.name + "を削除");
+    remove.addEventListener("click", () => removeRow(id));
+    element.append(button, remove);
+    fragment.append(element);
+
+    const row = { id, file, url, element, button, remove, ready: false, error: false };
+    rows.set(id, row);
+    thumb.addEventListener("load", () => {
+      row.ready = true;
+      meta.textContent = thumb.naturalWidth + " × " + thumb.naturalHeight + " px";
+      updateActions();
+    }, { once: true });
+    thumb.addEventListener("error", () => {
+      row.error = true;
+      thumb.removeAttribute("src");
+      meta.textContent = "読み込みに失敗しました";
+      meta.classList.add("problem");
+      if (selected === id) queuePreview();
+      updateActions();
+    }, { once: true });
+    thumb.src = url;
+  }
+  byId("files").append(fragment);
+  if (selected === null) selectRow(rows.keys().next().value);
+  else updateActions();
+}
+
+const crcTable = Uint32Array.from({ length: 256 }, (_, initial) => {
+  let value = initial;
+  for (let bit = 0; bit < 8; bit++) {
+    value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0);
+  }
+  return value;
+});
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+// ZIP uses the store method because PNG, JPEG and WebP already compress image data.
+async function createZip(entries) {
+  const chunks = [];
+  const directory = [];
+  const encoder = new TextEncoder();
+  let offset = 0;
+  let directorySize = 0;
+  if (entries.length >= 65535) throw new Error("ZIPに保存できる画像の枚数を超えました。");
+  for (const { name, blob } of entries) {
+    const filename = encoder.encode(name);
+    const size = blob.size;
+    if (offset + size + 30 + filename.length >= 0xffffffff) {
+      throw new Error("ZIPの容量上限を超えました。画像を分けて保存してください。");
+    }
+    const checksum = crc32(new Uint8Array(await blob.arrayBuffer()));
+
+    const local = new Uint8Array(30 + filename.length);
+    const localView = new DataView(local.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint16(6, 0x0800, true);
+    localView.setUint16(12, 33, true);
+    localView.setUint32(14, checksum, true);
+    localView.setUint32(18, size, true);
+    localView.setUint32(22, size, true);
+    localView.setUint16(26, filename.length, true);
+    local.set(filename, 30);
+    chunks.push(local, blob);
+
+    const central = new Uint8Array(46 + filename.length);
+    const centralView = new DataView(central.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    central.set(local.subarray(4, 28), 6);
+    centralView.setUint32(42, offset, true);
+    central.set(filename, 46);
+    directory.push(central);
+    directorySize += central.length;
+    offset += local.length + size;
+  }
+  if (offset + directorySize + 22 >= 0xffffffff) {
+    throw new Error("ZIPの容量上限を超えました。画像を分けて保存してください。");
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, entries.length, true);
+  end.setUint16(10, entries.length, true);
+  end.setUint32(12, directorySize, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...chunks, ...directory, end.buffer], { type: "application/zip" });
+}
+
+async function encodeRow(row, options) {
+  const image = await decode(row);
+  const canvas = document.createElement("canvas");
+  try {
+    const { width, height } = dimensions(image, options);
+    if (width > 16384 || height > 16384 || width * height > 67108864) {
+      throw new Error("出力サイズが大きすぎます（各辺16,384 px、総面積約6,700万 pxまで）");
+    }
+    const format = outputFormat(row.file, options);
+    paint(canvas, image, options);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, format.mime, 0.95));
+    if (!blob) throw new Error("画像を保存できませんでした");
+    return {
+      name: outputName(row.file, options, blob.type === format.mime ? format.extension : "png"),
+      blob
+    };
+  } finally {
+    image.release();
+    canvas.width = canvas.height = 1;
+  }
+}
+
+function saveZip(zip) {
+  const url = URL.createObjectURL(zip);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "padded-images.zip";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function download(event) {
+  event.preventDefault();
+  if (busy || !settings.reportValidity()) return;
+  const batch = Array.from(rows.values());
+  if (!batch.length) return;
+  const options = config();
+  busy = true;
+  updateActions();
+  const entries = [];
+  const failures = [];
+  const used = new Set();
+  try {
+    for (const [index, row] of batch.entries()) {
+      setStatus("画像を処理中 " + (index + 1) + " / " + batch.length);
+      try {
+        if (row.error) throw new Error("画像を読み込めませんでした");
+        const entry = await encodeRow(row, options);
+        entry.name = uniqueName(entry.name, used);
+        entries.push(entry);
+      } catch (error) {
+        failures.push(row.file.name + "（" + (error instanceof DOMException ? "画像を処理できませんでした" : error.message) + "）");
+      }
+    }
+    if (entries.length) {
+      setStatus("ZIPを作成中");
+      saveZip(await createZip(entries));
+    }
+    const success = entries.length ? entries.length + "枚をZIPにまとめました。" : "保存できる画像がありませんでした。";
+    const failed = failures.length ? " " + failures.length + "枚を保存できませんでした。 " + failures.join("、") : "";
+    setStatus(success + failed, Boolean(failures.length));
+  } catch (error) {
+    setStatus(error.message || "ZIPを作成できませんでした。", true);
+  } finally {
+    busy = false;
+    updateActions();
+  }
+}
+
+settings.addEventListener("input", updateSettings);
+settings.addEventListener("submit", download);
+byId("choose").addEventListener("click", () => filePicker.click());
+filePicker.addEventListener("change", () => {
+  addFiles(Array.from(filePicker.files));
+  filePicker.value = "";
+});
+byId("clear").addEventListener("click", () => {
+  for (const id of rows.keys()) removeRow(id);
+});
+
+function isFileDrag(event) {
+  return Array.from(event.dataTransfer?.types ?? []).includes("Files");
+}
+
+const drop = byId("drop");
+drop.addEventListener("dragenter", event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  dragDepth++;
+  if (!busy) drop.classList.add("over");
+});
+drop.addEventListener("dragleave", () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) drop.classList.remove("over");
+});
+drop.addEventListener("dragover", event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = busy ? "none" : "copy";
+});
+drop.addEventListener("drop", event => {
+  event.preventDefault();
+  dragDepth = 0;
+  drop.classList.remove("over");
+  addFiles(Array.from(event.dataTransfer.files));
+});
+window.addEventListener("dragover", event => {
+  if (isFileDrag(event)) event.preventDefault();
+});
+window.addEventListener("drop", event => {
+  if (isFileDrag(event)) event.preventDefault();
+});
+updateSettings();
+updateActions();
+</script>
+</body>
+</html>
