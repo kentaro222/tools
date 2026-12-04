@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>画像加工ツール</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f1ec;
+    --paper: #fffdf9;
+    --ink: #272032;
+    --muted: #655e70;
+    --line: #e4dce6;
+    --soft: #eee8f3;
+    --accent: #e2f391;
+    --plum: #30233e;
+    font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    color: var(--ink);
+    background: var(--page);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  main { width: min(100%, 1180px); margin: auto; padding: 34px 28px; }
+  header { display: flex; align-items: center; gap: 12px; margin: 0 0 19px; }
+  header button { margin-left: auto; }
+  .brand { display: grid; place-items: center; flex: 0 0 45px; height: 45px; border-radius: 14px; background: var(--accent); }
+  .brand::before { content: ""; width: 16px; height: 16px; border: 2px solid var(--ink); border-radius: 4px; transform: rotate(-13deg); box-shadow: 3px 3px 0 -1px var(--accent), 4px 4px 0 0 var(--ink); }
+  h1 { margin: 0; font-size: clamp(22px, 4vw, 34px); letter-spacing: -.045em; }
+  h2 { font-size: 18px; margin: 0 0 13px; }
+  .editor { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 15px; align-items: start; }
+  .preview { min-width: 0; border-radius: 20px; color: #fffdf8; background: var(--plum); padding: 0 10px; }
+  .preview-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 45px; padding: 6px 8px; }
+  .preview-meta strong { font-size: 13px; }
+  #dimensions { color: #e6dce9; font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+  .stage { display: grid; place-items: center; height: clamp(340px, 48vw, 570px); min-height: 0; padding: 22px; border-radius: 13px; background: radial-gradient(#63536f 1px, transparent 1px) 0 0 / 15px 15px, #392b48; }
+  .stage.dragging { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .preview-foot { min-height: 34px; margin: 0; padding: 7px 8px; color: #e6dce9; font-size: 12px; overflow-wrap: anywhere; }
+  #empty { border: 0; padding: 12px; background: transparent; color: #fffdf8; text-align: center; }
+  .empty-art { display: block; position: relative; width: 100px; height: 77px; margin: 0 auto 8px; }
+  .empty-art::before, .empty-art::after { content: ""; position: absolute; top: 13px; left: 21px; width: 58px; height: 46px; border-radius: 7px; }
+  .empty-art::before { border: 1px dashed #c1afcf; transform: rotate(-13deg); }
+  .empty-art::after { transform: rotate(12deg); border: 2px solid var(--accent); background: radial-gradient(circle at 72% 28%, var(--accent) 0 4px, transparent 5px), linear-gradient(137deg, transparent 50%, #87779c 51%) left bottom / 60% 74% no-repeat, linear-gradient(225deg, transparent 47%, #736384 48%) right bottom / 68% 62% no-repeat, #473654; }
+  .image-wrap { position: relative; min-width: 0; min-height: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .checker { background: repeating-conic-gradient(#e2dce7 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+  .crop-overlay { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+  .crop-mask { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .crop-mask div, .crop-frame { position: absolute; top: var(--crop-y, 0%); left: var(--crop-x, 0%); width: var(--crop-w, 100%); height: var(--crop-h, 100%); }
+  .crop-mask div { box-shadow: 0 0 0 200vmax #201729aa; }
+  .crop-frame {
+    outline: 1px solid #201729; border: 2px solid var(--accent); cursor: move;
+    background: linear-gradient(to right, transparent calc(33.333% - .5px), #fff9 33.333% calc(33.333% + .5px), transparent calc(33.333% + .5px) calc(66.667% - .5px), #fff9 66.667% calc(66.667% + .5px), transparent calc(66.667% + .5px)),
+                linear-gradient(to bottom, transparent calc(33.333% - .5px), #fff9 33.333% calc(33.333% + .5px), transparent calc(33.333% + .5px) calc(66.667% - .5px), #fff9 66.667% calc(66.667% + .5px), transparent calc(66.667% + .5px));
+  }
+  .crop-frame .handle { position: absolute; width: 38px; height: 38px; min-height: 0; border: 0; border-radius: 50%; padding: 0; background: transparent; transform: translate(-50%, -50%); }
+  .handle::after { content: ""; display: block; width: 13px; height: 13px; margin: auto; border: 2px solid var(--plum); border-radius: 3px; background: var(--accent); }
+  .handle[data-corner="nw"] { top: 0; left: 0; cursor: nwse-resize; }
+  .handle[data-corner="ne"] { top: 0; left: 100%; cursor: nesw-resize; }
+  .handle[data-corner="sw"] { top: 100%; left: 0; cursor: nesw-resize; }
+  .handle[data-corner="se"] { top: 100%; left: 100%; cursor: nwse-resize; }
+  .inspector { min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 20px; }
+  .tabs { display: grid; grid-template-columns: 1.12fr 1fr .83fr .83fr 1fr; gap: 3px; padding: 6px; border-bottom: 1px solid var(--line); }
+  .tabs button { min-width: 0; padding: 4px 2px; border-color: transparent; white-space: nowrap; }
+  .tabs button[aria-selected="true"] { background: var(--plum); color: #fff; }
+  .panel { padding: 17px 16px 20px; }
+  .panel > :last-child { margin-bottom: 0; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { font-size: 13px; font-weight: 700; padding: 0; margin-bottom: 7px; }
+  input, button { font: inherit; }
+  button { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 11px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 13px; cursor: pointer; }
+  button:hover:not(:disabled) { filter: brightness(.95); }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid #8957c1; outline-offset: 2px; }
+  .preview :focus-visible { outline-color: var(--accent); }
+  .choices { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 6px; }
+  .ratios { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  button[aria-pressed="true"], .choice:has(:checked) { border-color: #81629d; background: var(--soft); color: #422b58; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+  .row + .row, .choices + .row, .field-gap { margin-top: 11px; }
+  .row > label { min-width: 0; }
+  label, .label { font-size: 13px; font-weight: 700; }
+  .hint { margin: 0 0 11px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+  .choices + .hint, fieldset + .hint { margin-top: 8px; }
+  .output-label { display: block; margin-bottom: 5px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .field { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .unit { color: var(--muted); font-size: 12px; flex: none; }
+  input[type="text"], input[type="number"] { background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 9px; min-width: 0; width: 100%; min-height: 44px; padding: 7px 9px; font-size: 16px; }
+  input[type="number"] { font-variant-numeric: tabular-nums; }
+  .small-field { max-width: 104px; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+  .toggle input { width: 16px; height: 16px; accent-color: #60417b; }
+  input[type="range"] { display: block; width: 100%; margin: 2px 0 7px; height: 40px; accent-color: #60417b; }
+  .choice { position: relative; min-height: 44px; display: flex; justify-content: center; align-items: center; gap: 6px; padding: 4px 3px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+  .choice:focus-within { outline: 2px solid #8957c1; outline-offset: 2px; }
+  .choice:has(:disabled) { opacity: .5; cursor: default; }
+  .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+  .swatch { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #b7abbe; background-color: var(--swatch, white); }
+  .dock { border-top: 1px solid var(--line); padding: 10px 16px 13px; }
+  #primary { width: 100%; background: var(--accent); border-color: #c4d677; min-height: 48px; font-size: 15px; }
+  #status { margin: 0 0 7px; color: #99203a; font-size: 12px; overflow-wrap: anywhere; }
+  #status:empty { display: none; }
+  @media (max-width: 740px) {
+    main { width: min(100%, 560px); padding: 10px 9px calc(77px + env(safe-area-inset-bottom)); }
+    main { padding-top: max(10px, env(safe-area-inset-top)); }
+    header { margin-bottom: 9px; gap: 8px; }
+    .brand { flex-basis: 34px; height: 34px; border-radius: 10px; }
+    .brand::before { width: 13px; height: 13px; }
+    .editor { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+    .preview { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; border-radius: 15px; padding: 0 6px; box-shadow: 0 4px 8px #22172c1f; }
+    .preview-meta { min-height: 32px; padding: 4px 7px; }
+    .preview-foot { min-height: 26px; padding: 4px 7px; }
+    .stage { height: clamp(116px, 32vh, 300px); height: clamp(116px, 32svh, 300px); padding: 19px; border-radius: 9px; }
+    .inspector { border-radius: 15px; }
+    .panel { padding: 13px 11px; }
+    .dock { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); z-index: 3; width: min(100%, 560px); background: var(--paper); padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 14px #22172c12; }
+  }
+  @media (max-width: 360px) {
+    .tabs button { font-size: 12px; }
+    .hint { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="brand" aria-hidden="true"></span>
+    <h1>画像加工ツール</h1>
+    <button type="button" id="choose">画像を開く</button>
+    <input type="file" id="file" accept="image/*" hidden>
+  </header>
+  <div class="editor">
+    <div class="preview">
+      <div class="preview-meta"><strong>プレビュー</strong><span id="dimensions"></span></div>
+      <div class="stage" id="stage">
+        <button id="empty" type="button"><span class="empty-art" aria-hidden="true"></span>画像を選ぶか、ここにドロップ</button>
+        <div id="image-wrap" class="image-wrap" hidden>
+          <canvas id="preview" class="checker" role="img" aria-label="加工結果のプレビュー"></canvas>
+          <div id="crop-overlay" class="crop-overlay" hidden>
+            <div class="crop-mask" aria-hidden="true"><div></div></div>
+            <div id="crop-frame" class="crop-frame" tabindex="0" role="group" aria-label="切り抜き範囲。矢印キーで移動">
+              <button type="button" class="handle" data-corner="nw" aria-label="左上の角を調整"></button>
+              <button type="button" class="handle" data-corner="ne" aria-label="右上の角を調整"></button>
+              <button type="button" class="handle" data-corner="sw" aria-label="左下の角を調整"></button>
+              <button type="button" class="handle" data-corner="se" aria-label="右下の角を調整"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="preview-foot" id="preview-note">画像は端末内で処理されます</p>
+    </div>
+    <div class="inspector">
+      <div id="tabs" class="tabs" role="tablist" aria-label="加工メニュー">
+        <button type="button" id="tab-crop" role="tab" aria-selected="true" aria-controls="panel-crop">切り抜き</button>
+        <button type="button" id="tab-size" role="tab" aria-selected="false" aria-controls="panel-size" tabindex="-1">サイズ</button>
+        <button type="button" id="tab-rotate" role="tab" aria-selected="false" aria-controls="panel-rotate" tabindex="-1">回転</button>
+        <button type="button" id="tab-adjust" role="tab" aria-selected="false" aria-controls="panel-adjust" tabindex="-1">調整</button>
+        <button type="button" id="tab-export" role="tab" aria-selected="false" aria-controls="panel-export" tabindex="-1">書き出し</button>
+      </div>
+      <section id="panel-crop" class="panel" role="tabpanel" aria-labelledby="tab-crop">
+        <fieldset id="crop-options" disabled>
+          <legend>切り抜きの比率</legend>
+          <div id="ratios" class="choices ratios">
+            <button type="button" data-ratio="free" aria-pressed="true">自由</button>
+            <button type="button" data-ratio="1:1" aria-pressed="false">1:1</button>
+            <button type="button" data-ratio="4:3" aria-pressed="false">4:3</button>
+            <button type="button" data-ratio="3:4" aria-pressed="false">3:4</button>
+            <button type="button" data-ratio="3:2" aria-pressed="false">3:2</button>
+            <button type="button" data-ratio="16:9" aria-pressed="false">16:9</button>
+            <button type="button" data-ratio="9:16" aria-pressed="false">9:16</button>
+          </div>
+          <div class="row">
+            <button type="button" id="crop-reset">全体に戻す</button>
+            <button type="button" id="crop-finish">仕上がりを見る</button>
+          </div>
+        </fieldset>
+      </section>
+      <section id="panel-size" class="panel" role="tabpanel" aria-labelledby="tab-size" hidden>
+        <fieldset id="size-options" disabled>
+          <legend>切り抜いた画像のサイズ</legend>
+          <div class="row">
+            <label for="scale">倍率</label>
+            <div class="field small-field"><input id="scale" type="number" min="0.1" step="any" value="100" inputmode="decimal"><span class="unit">%</span></div>
+          </div>
+          <div id="size-presets" class="choices field-gap">
+            <button type="button" data-scale="50">50%</button>
+            <button type="button" data-scale="100">100%</button>
+            <button type="button" data-scale="200">200%</button>
+          </div>
+          <div class="fields field-gap">
+            <label><span class="output-label">幅</span><span class="field"><input type="number" id="width" min="1" inputmode="numeric"><span class="unit">px</span></span></label>
+            <label><span class="output-label">高さ</span><span class="field"><input type="number" id="height" min="1" inputmode="numeric"><span class="unit">px</span></span></label>
+          </div>
+          <label class="toggle"><input type="checkbox" id="lock" checked>縦横比を固定</label>
+        </fieldset>
+      </section>
+      <section id="panel-rotate" class="panel" role="tabpanel" aria-labelledby="tab-rotate" hidden>
+        <div class="row"><label for="angle">回転角度</label><div class="field small-field"><input id="angle" type="number" min="-180" max="180" step="0.1" value="0" inputmode="decimal"><span class="unit">°</span></div></div>
+        <input id="slider" type="range" min="-180" max="180" step="0.1" value="0" aria-label="回転角度のスライダー">
+        <div class="choices">
+          <button type="button" id="left" aria-label="左に90度回転">↶ 90°</button>
+          <button type="button" id="angle-reset">0° に戻す</button>
+          <button type="button" id="right" aria-label="右に90度回転">90° ↷</button>
+        </div>
+      </section>
+      <section id="panel-adjust" class="panel" role="tabpanel" aria-labelledby="tab-adjust" hidden>
+        <div class="row"><label for="brightness">明るさ</label><output id="brightness-value" for="brightness">100%</output></div>
+        <input id="brightness" type="range" min="0" max="200" value="100">
+        <fieldset class="field-gap">
+          <legend>余白の背景</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" id="transparent" name="background" checked><span class="swatch checker" aria-hidden="true"></span>透過</label>
+            <label class="choice"><input type="radio" id="solid" name="background">単色</label>
+            <label class="choice" id="color-picker"><span class="swatch" aria-hidden="true"></span>色を選ぶ<input id="color" type="color" value="#ffffff" aria-label="背景色"></label>
+          </div>
+        </fieldset>
+        <p class="hint" id="jpeg-note" hidden>JPEG では余白を単色で保存します。</p>
+      </section>
+      <section id="panel-export" class="panel" role="tabpanel" aria-labelledby="tab-export" hidden>
+        <fieldset>
+          <legend>ファイル形式</legend>
+          <div id="formats" class="choices">
+            <label class="choice"><input type="radio" name="format" value="png" checked>PNG</label>
+            <label class="choice"><input type="radio" name="format" value="webp">WebP</label>
+            <label class="choice"><input id="jpeg" type="radio" name="format" value="jpeg">JPEG</label>
+          </div>
+        </fieldset>
+        <div class="field-gap">
+          <label for="filename" class="output-label">ファイル名</label>
+          <div class="field"><input id="filename" type="text" placeholder="edited" spellcheck="false"><span class="unit" id="extension">.png</span></div>
+        </div>
+      </section>
+      <div class="dock">
+        <p id="status" role="status"></p>
+        <button type="button" id="primary">書き出し設定へ</button>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+  "use strict";
+
+  const get = id => document.getElementById(id);
+  const fullCrop = () => ({x: 0, y: 0, w: 1, h: 1});
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const integer = value => Math.max(1, Math.round(value));
+  const tabs = Array.from(get("tabs").querySelectorAll('[role="tab"]'));
+  const ratioButtons = Array.from(get("ratios").querySelectorAll("button"));
+  const file = get("file");
+  const stage = get("stage");
+  const wrap = get("image-wrap");
+  const preview = get("preview");
+  const overlay = get("crop-overlay");
+  const cropFrame = get("crop-frame");
+  const filename = get("filename");
+  const primary = get("primary");
+  const angleInput = get("angle");
+  const angleSlider = get("slider");
+  const widthInput = get("width");
+  const heightInput = get("height");
+  const scaleInput = get("scale");
+  const lock = get("lock");
+  const brightness = get("brightness");
+  const transparent = get("transparent");
+  const solid = get("solid");
+  const color = get("color");
+  const exportFormats = {
+    png: {mime: "image/png", extension: ".png"},
+    webp: {mime: "image/webp", extension: ".webp"},
+    jpeg: {mime: "image/jpeg", extension: ".jpg"}
+  };
+
+  let source;
+  let sourceName = "";
+  let suggestedName = "";
+  let active = "crop";
+  let cropEditing = true;
+  let crop = fullCrop();
+  let ratio = null;
+  let angle = 0;
+  let size = {scale: 100};
+  let format = "png";
+  let preferTransparent = true;
+  let drag;
+  let frame;
+  let lastPreview;
+  let loadVersion = 0;
+  let loading = false;
+  let saving = false;
+
+  function geometry() {
+    const radians = angle * Math.PI / 180;
+    const w = source.naturalWidth;
+    const h = source.naturalHeight;
+    const cos = Math.abs(Math.cos(radians));
+    const sin = Math.abs(Math.sin(radians));
+    return {radians, w: Math.ceil(w * cos + h * sin - 1e-9), h: Math.ceil(w * sin + h * cos - 1e-9)};
+  }
+
+  function fittedRect(rect, bounds) {
+    if (!ratio) return rect;
+    const aspect = ratio[0] * bounds.h / (ratio[1] * bounds.w);
+    const w = Math.min(rect.w, rect.h * aspect);
+    const h = w / aspect;
+    return {x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h};
+  }
+
+  function cropIsFull(bounds) {
+    const fitted = fittedRect(fullCrop(), bounds);
+    return ["x", "y", "w", "h"].every(key => Math.abs(crop[key] - fitted[key]) < 1e-7);
+  }
+
+  function cropWindow(bounds) {
+    if (ratio) {
+      const w = crop.w * bounds.w;
+      const h = crop.h * bounds.h;
+      const factor = Math.floor(Math.min(w / ratio[0], h / ratio[1]) + 1e-9);
+      return {
+        x: crop.x * bounds.w, y: crop.y * bounds.h, w, h,
+        nativeW: factor ? factor * ratio[0] : integer(w),
+        nativeH: factor ? factor * ratio[1] : integer(h)
+      };
+    }
+    const x = clamp(Math.round(crop.x * bounds.w), 0, bounds.w - 1);
+    const y = clamp(Math.round(crop.y * bounds.h), 0, bounds.h - 1);
+    const w = clamp(Math.round((crop.x + crop.w) * bounds.w) - x, 1, bounds.w - x);
+    const h = clamp(Math.round((crop.y + crop.h) * bounds.h) - y, 1, bounds.h - y);
+    return {x, y, w, h, nativeW: w, nativeH: h};
+  }
+
+  function outputSize(selection, locked = lock.checked) {
+    const {nativeW: w, nativeH: h} = selection;
+    if ("scale" in size) return {w: integer(w * size.scale / 100), h: integer(h * size.scale / 100)};
+    if (!locked) return {w: size.w, h: size.h};
+    if (size.axis === "w") return {w: size.w, h: integer(size.w * h / w)};
+    return {w: integer(size.h * w / h), h: size.h};
+  }
+
+  function draw(canvas, bounds, selection, width, height) {
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    const light = brightness.valueAsNumber / 100;
+    const useFilter = light !== 1 && typeof ctx.filter === "string";
+    if (useFilter) ctx.filter = "brightness(" + light + ")";
+    const sx = width / selection.w;
+    const sy = height / selection.h;
+    ctx.imageSmoothingQuality = "high";
+    ctx.setTransform(sx, 0, 0, sy, (bounds.w / 2 - selection.x) * sx, (bounds.h / 2 - selection.y) * sy);
+    ctx.rotate(bounds.radians);
+    ctx.drawImage(source, -source.naturalWidth / 2, -source.naturalHeight / 2);
+    ctx.resetTransform();
+    if (useFilter) ctx.filter = "none";
+    // Safari versions without Canvas filters use the same RGB multiplier.
+    if (light !== 1 && !useFilter) {
+      const pixels = ctx.getImageData(0, 0, width, height);
+      const data = pixels.data;
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] *= light;
+        data[i + 1] *= light;
+        data[i + 2] *= light;
+      }
+      ctx.putImageData(pixels, 0, 0);
+    }
+    if (!transparent.checked) {
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = color.value;
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+
+  function updateSizeFields(selection, output) {
+    const scale = size.scale ?? Math.round(output.w / selection.nativeW * 1000) / 10;
+    for (const [input, value] of [[scaleInput, scale], [widthInput, output.w], [heightInput, output.h]]) {
+      if (document.activeElement !== input) input.value = value;
+    }
+  }
+
+  function updateCropFrame() {
+    overlay.style.setProperty("--crop-x", crop.x * 100 + "%");
+    overlay.style.setProperty("--crop-y", crop.y * 100 + "%");
+    overlay.style.setProperty("--crop-w", crop.w * 100 + "%");
+    overlay.style.setProperty("--crop-h", crop.h * 100 + "%");
+  }
+
+  function refresh() {
+    if (!source) return;
+    const bounds = geometry();
+    const selection = cropWindow(bounds);
+    const output = outputSize(selection);
+    const showCrop = active === "crop" && cropEditing;
+    overlay.hidden = !showCrop;
+    updateCropFrame();
+    updateSizeFields(selection, output);
+    const formatPixels = value => Number.isFinite(value) ? value.toLocaleString("ja-JP") : "—";
+    get("dimensions").textContent = formatPixels(output.w) + " × " + formatPixels(output.h) + " px";
+    get("preview-note").textContent = showCrop ? "枠の角でサイズを調整。枠の内側をドラッグして移動。" : sourceName;
+    const aspect = showCrop ? bounds.w / bounds.h : output.w / output.h;
+    if (!Number.isFinite(aspect) || aspect <= 0) return;
+    const css = getComputedStyle(stage);
+    const availableW = stage.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    const availableH = stage.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+    if (availableW < 1 || availableH < 1) return;
+    const w = Math.min(availableW, availableH * aspect);
+    const h = w / aspect;
+    const density = Math.min(window.devicePixelRatio || 1, 2);
+    wrap.style.width = Math.max(1, w) + "px";
+    wrap.style.height = Math.max(1, h) + "px";
+    const area = showCrop ? {x: 0, y: 0, w: bounds.w, h: bounds.h} : selection;
+    const width = integer(w * density);
+    const height = integer(h * density);
+    const key = [
+      angle, area.x, area.y, area.w, area.h, width, height,
+      brightness.value, transparent.checked ? "" : color.value
+    ].join("|");
+    if (lastPreview?.source !== source || lastPreview.key !== key) {
+      draw(preview, bounds, area, width, height);
+      lastPreview = {source, key};
+    }
+  }
+
+  function schedulePreview() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(refresh);
+  }
+
+  function setStatus(message) {
+    get("status").textContent = message;
+  }
+
+  function updatePrimary() {
+    primary.textContent = active === "export" ? (saving ? "保存中…" : "画像を保存 ↓") : "書き出し設定へ";
+    primary.disabled = active === "export" && (!source || loading || saving);
+  }
+
+  function activate(tool, focus = false) {
+    active = tool;
+    if (tool === "crop") {
+      cropEditing = true;
+      get("crop-finish").textContent = "仕上がりを見る";
+    }
+    for (const tab of tabs) {
+      const selected = tab.id === "tab-" + tool;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      get(tab.getAttribute("aria-controls")).hidden = !selected;
+      if (selected && focus) tab.focus({preventScroll: true});
+    }
+    updatePrimary();
+    schedulePreview();
+  }
+
+  function chooseRatio(key) {
+    const bounds = source && geometry();
+    const basis = bounds && cropIsFull(bounds) ? fullCrop() : crop;
+    ratio = key === "free" ? null : key.split(":").map(Number);
+    for (const button of ratioButtons) button.setAttribute("aria-pressed", String(button.dataset.ratio === key));
+    if (bounds && ratio) crop = fittedRect(basis, bounds);
+    showCropEditing(true);
+  }
+
+  function showCropEditing(editing) {
+    cropEditing = editing;
+    get("crop-finish").textContent = editing ? "仕上がりを見る" : "枠を調整する";
+    schedulePreview();
+  }
+
+  function setAngle(value, syncInput = true) {
+    const previous = angle;
+    const usedFullRatio = source && ratio && cropIsFull(geometry());
+    angle = Math.round(clamp(value, -180, 180) * 10) / 10;
+    angleSlider.value = angle;
+    if (syncInput) angleInput.value = angle;
+    if (source && ratio && previous !== angle) {
+      const bounds = geometry();
+      if (usedFullRatio) {
+        crop = fittedRect(fullCrop(), bounds);
+      } else {
+        const centerX = crop.x + crop.w / 2;
+        const centerY = crop.y + crop.h / 2;
+        const area = crop.w * crop.h;
+        const aspect = ratio[0] * bounds.h / (ratio[1] * bounds.w);
+        const w = Math.min(1, aspect, Math.sqrt(area * aspect));
+        const h = w / aspect;
+        crop = {x: clamp(centerX - w / 2, 0, 1 - w), y: clamp(centerY - h / 2, 0, 1 - h), w, h};
+      }
+    }
+    schedulePreview();
+  }
+
+  function turn(amount) {
+    const next = angle + amount;
+    setAngle(next > 180 ? next - 360 : next < -180 ? next + 360 : next);
+  }
+
+  function cropPoint(event) {
+    const box = wrap.getBoundingClientRect();
+    return {
+      x: clamp((event.clientX - box.left) / box.width, 0, 1),
+      y: clamp((event.clientY - box.top) / box.height, 0, 1)
+    };
+  }
+
+  function movedRect(rect, dx, dy) {
+    return {...rect, x: clamp(rect.x + dx, 0, 1 - rect.w), y: clamp(rect.y + dy, 0, 1 - rect.h)};
+  }
+
+  function cornerPoint(rect, corner) {
+    return {x: rect.x + (corner.includes("e") ? rect.w : 0), y: rect.y + (corner.includes("s") ? rect.h : 0)};
+  }
+
+  function anchoredRect(anchor, point, direction, bounds) {
+    const dirX = direction ? (direction.includes("e") ? 1 : -1) : (point.x < anchor.x ? -1 : 1);
+    const dirY = direction ? (direction.includes("s") ? 1 : -1) : (point.y < anchor.y ? -1 : 1);
+    const maxW = dirX > 0 ? 1 - anchor.x : anchor.x;
+    const maxH = dirY > 0 ? 1 - anchor.y : anchor.y;
+    let w = Math.max(0, dirX * (point.x - anchor.x));
+    let h = Math.max(0, dirY * (point.y - anchor.y));
+    if (ratio) {
+      const pixelAspect = ratio[0] / ratio[1];
+      const aspect = pixelAspect * bounds.h / bounds.w;
+      const max = Math.min(maxW, maxH * aspect);
+      const bestW = (w * bounds.w + h * bounds.h / pixelAspect) / (1 + 1 / pixelAspect ** 2) / bounds.w;
+      w = clamp(bestW, Math.min(Math.max(1 / bounds.w, aspect / bounds.h), max), max);
+      h = w / aspect;
+    } else {
+      w = clamp(w, Math.min(1 / bounds.w, maxW), maxW);
+      h = clamp(h, Math.min(1 / bounds.h, maxH), maxH);
+    }
+    if (w <= 0 || h <= 0) return null;
+    return {x: anchor.x - (dirX < 0 ? w : 0), y: anchor.y - (dirY < 0 ? h : 0), w, h};
+  }
+
+  function opposite(corner) {
+    return (corner.includes("n") ? "s" : "n") + (corner.includes("w") ? "e" : "w");
+  }
+
+  overlay.addEventListener("pointerdown", event => {
+    if (!source || drag || event.button !== 0) return;
+    const corner = event.target.closest("[data-corner]")?.dataset.corner;
+    const start = cropPoint(event);
+    const mode = corner ? "resize" : cropFrame.contains(event.target) ? "move" : "draw";
+    if (mode === "resize") event.target.closest("button").focus({preventScroll: true});
+    if (mode === "move") cropFrame.focus({preventScroll: true});
+    drag = {pointer: event.pointerId, mode, corner, start, rect: {...crop}};
+    overlay.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+
+  overlay.addEventListener("pointermove", event => {
+    if (!drag || drag.pointer !== event.pointerId) return;
+    const point = cropPoint(event);
+    const dx = point.x - drag.start.x;
+    const dy = point.y - drag.start.y;
+    const bounds = geometry();
+    let next;
+    if (drag.mode === "move") {
+      next = movedRect(drag.rect, dx, dy);
+    } else if (drag.mode === "resize") {
+      const anchor = cornerPoint(drag.rect, opposite(drag.corner));
+      const corner = cornerPoint(drag.rect, drag.corner);
+      next = anchoredRect(anchor, {x: corner.x + dx, y: corner.y + dy}, drag.corner, bounds);
+    } else if (Math.abs(dx) * wrap.clientWidth + Math.abs(dy) * wrap.clientHeight > 4) {
+      next = anchoredRect(drag.start, point, null, bounds);
+    }
+    if (next) {
+      crop = next;
+      updateCropFrame();
+      schedulePreview();
+    }
+  });
+
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    overlay.addEventListener(type, event => {
+      if (drag?.pointer === event.pointerId) drag = undefined;
+    });
+  }
+
+  cropFrame.addEventListener("keydown", event => {
+    const vector = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+    if (!source || !vector) return;
+    event.preventDefault();
+    const bounds = geometry();
+    const step = event.shiftKey ? 10 : 1;
+    const dx = vector[0] * step / bounds.w;
+    const dy = vector[1] * step / bounds.h;
+    const corner = event.target.dataset.corner;
+    if (corner) {
+      const point = cornerPoint(crop, corner);
+      const anchor = cornerPoint(crop, opposite(corner));
+      crop = anchoredRect(anchor, {x: point.x + dx, y: point.y + dy}, corner, bounds) ?? crop;
+    } else {
+      crop = movedRect(crop, dx, dy);
+    }
+    schedulePreview();
+  });
+
+  function setScale(value) {
+    size = {scale: Math.max(.1, value)};
+    schedulePreview();
+  }
+
+  function setDimension(axis, value) {
+    const current = outputSize(cropWindow(geometry()));
+    size = {...current, [axis]: integer(value), axis};
+    schedulePreview();
+  }
+
+  function bindNumber(input, action) {
+    input.addEventListener("input", () => {
+      if (Number.isFinite(input.valueAsNumber)) action(input.valueAsNumber);
+    });
+    input.addEventListener("blur", schedulePreview);
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter") input.blur();
+    });
+  }
+
+  function updateFormat(next) {
+    format = next;
+    const jpeg = format === "jpeg";
+    transparent.disabled = jpeg;
+    transparent.checked = !jpeg && preferTransparent;
+    solid.checked = !transparent.checked;
+    get("jpeg-note").hidden = !jpeg;
+    get("extension").textContent = exportFormats[format].extension;
+    schedulePreview();
+  }
+
+  async function loadImage(selected) {
+    if (!selected) return;
+    const version = ++loadVersion;
+    const url = URL.createObjectURL(selected);
+    const next = new Image();
+    loading = true;
+    updatePrimary();
+    setStatus("");
+    try {
+      next.src = url;
+      await next.decode();
+      if (!next.naturalWidth || !next.naturalHeight) throw new Error("Empty image");
+      if (version !== loadVersion) return;
+      source = next;
+      sourceName = selected.name;
+      const nextName = selected.name.replace(/\.[^.]+$/, "") + "-edited";
+      if (!filename.value.trim() || filename.value === suggestedName) filename.value = nextName;
+      suggestedName = nextName;
+      filename.placeholder = suggestedName;
+      angle = 0;
+      setAngle(0);
+      size = {scale: 100};
+      lock.checked = true;
+      brightness.value = 100;
+      get("brightness-value").value = "100%";
+      crop = fullCrop();
+      chooseRatio("free");
+      get("crop-options").disabled = false;
+      get("size-options").disabled = false;
+      get("choose").textContent = "画像を変更";
+      get("empty").hidden = true;
+      wrap.hidden = false;
+      activate("crop");
+    } catch {
+      if (version === loadVersion) setStatus("画像を開けませんでした。この端末で表示できる画像を選んでください。");
+    } finally {
+      URL.revokeObjectURL(url);
+      if (version === loadVersion) {
+        loading = false;
+        updatePrimary();
+      }
+    }
+  }
+
+  function fileBase() {
+    return (filename.value.trim() || suggestedName)
+      .replace(/\.(?:png|webp|jpe?g)$/i, "")
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+      .replace(/[.\s]+$/g, "") || "edited";
+  }
+
+  async function save() {
+    if (!source || loading || saving) return;
+    saving = true;
+    updatePrimary();
+    setStatus("");
+    const canvas = document.createElement("canvas");
+    try {
+      const {mime, extension} = exportFormats[format];
+      const name = fileBase() + extension;
+      const bounds = geometry();
+      const selection = cropWindow(bounds);
+      const output = outputSize(selection);
+      if (!Number.isSafeInteger(output.w * output.h) || output.w > 65535 || output.h > 65535) {
+        throw new Error("Canvas size");
+      }
+      draw(canvas, bounds, selection, output.w, output.h);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, .94));
+      if (!blob) throw new Error("Encoding failed");
+      if (blob.type !== mime) {
+        setStatus("このブラウザーでは " + format.toUpperCase() + " で保存できません。PNG を選んでください。");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      setStatus("画像を保存できませんでした。「サイズ」で出力サイズを小さくしてお試しください。");
+    } finally {
+      canvas.width = canvas.height = 1;
+      saving = false;
+      updatePrimary();
+    }
+  }
+
+  for (const id of ["choose", "empty"]) get(id).addEventListener("click", () => file.click());
+  file.addEventListener("change", () => {
+    loadImage(file.files[0]);
+    file.value = "";
+  });
+  stage.addEventListener("dragover", event => {
+    event.preventDefault();
+    stage.classList.add("dragging");
+  });
+  stage.addEventListener("dragleave", event => {
+    if (!event.relatedTarget || !stage.contains(event.relatedTarget)) stage.classList.remove("dragging");
+  });
+  stage.addEventListener("drop", event => {
+    event.preventDefault();
+    stage.classList.remove("dragging");
+    loadImage(event.dataTransfer.files[0]);
+  });
+  for (const tab of tabs) tab.addEventListener("click", () => activate(tab.id.slice(4)));
+  get("tabs").addEventListener("keydown", event => {
+    const index = tabs.indexOf(event.target);
+    const next = {
+      ArrowRight: (index + 1) % tabs.length,
+      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1
+    }[event.key];
+    if (index < 0 || next === undefined) return;
+    event.preventDefault();
+    activate(tabs[next].id.slice(4), true);
+  });
+  for (const button of ratioButtons) button.addEventListener("click", () => chooseRatio(button.dataset.ratio));
+  get("crop-reset").addEventListener("click", () => {
+    crop = fullCrop();
+    chooseRatio("free");
+  });
+  get("crop-finish").addEventListener("click", () => showCropEditing(!cropEditing));
+  bindNumber(scaleInput, setScale);
+  bindNumber(widthInput, value => setDimension("w", value));
+  bindNumber(heightInput, value => setDimension("h", value));
+  for (const button of get("size-presets").querySelectorAll("button")) {
+    button.addEventListener("click", () => setScale(Number(button.dataset.scale)));
+  }
+  lock.addEventListener("change", () => {
+    if (!lock.checked && !("scale" in size)) size = {...outputSize(cropWindow(geometry()), true), axis: size.axis};
+    schedulePreview();
+  });
+  bindNumber(angleInput, value => setAngle(value, false));
+  angleInput.addEventListener("blur", () => { angleInput.value = angle; });
+  angleSlider.addEventListener("input", () => setAngle(angleSlider.valueAsNumber));
+  get("angle-reset").addEventListener("click", () => setAngle(0));
+  get("left").addEventListener("click", () => turn(-90));
+  get("right").addEventListener("click", () => turn(90));
+  brightness.addEventListener("input", () => {
+    get("brightness-value").value = brightness.value + "%";
+    schedulePreview();
+  });
+  for (const option of [transparent, solid]) {
+    option.addEventListener("change", () => {
+      if (format !== "jpeg") preferTransparent = transparent.checked;
+      schedulePreview();
+    });
+  }
+  color.addEventListener("input", () => {
+    solid.checked = true;
+    if (format !== "jpeg") preferTransparent = false;
+    get("color-picker").style.setProperty("--swatch", color.value);
+    schedulePreview();
+  });
+  get("formats").addEventListener("change", event => updateFormat(event.target.value));
+  primary.addEventListener("click", () => {
+    if (active === "export") {
+      save();
+    } else {
+      activate("export", true);
+      const tab = get("tab-export");
+      const previewBottom = stage.parentElement.getBoundingClientRect().bottom;
+      if (matchMedia("(max-width: 740px)").matches && tab.getBoundingClientRect().bottom <= previewBottom) {
+        window.scrollBy({top: get("tabs").getBoundingClientRect().top - previewBottom - 7});
+      }
+    }
+  });
+  new ResizeObserver(schedulePreview).observe(stage);
+</script>
+</body>
+</html>
