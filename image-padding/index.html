@@ -42,6 +42,7 @@
   .fields { clear: both; padding-top: 8px; }
   .pixel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .pixel { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; min-height: 43px; gap: 4px; font-size: .875rem; }
+  .pixel-all { grid-column: 1 / -1; background: #f8f4ff; }
   .pixel > span:first-child { white-space: nowrap; font-weight: 650; }
   .pixel input { width: 0; flex: 1; min-width: 0; background: transparent; border: 0; color: var(--ink); text-align: right; border-radius: 3px; appearance: textfield; }
   .pixel input::-webkit-inner-spin-button { appearance: none; }
@@ -114,7 +115,7 @@
 <main class="wrap">
   <div class="intro">
     <h1>画像に余白をまとめて追加</h1>
-    <p>上下左右をピクセル単位で指定し、加工した画像をZIPで保存できます。</p>
+    <p>上下左右の余白をピクセル単位で指定できます。1枚なら画像ファイル、複数枚ならZIPで保存します。</p>
   </div>
   <div class="layout">
     <form id="settings" class="card">
@@ -122,6 +123,7 @@
       <fieldset>
         <legend>余白の幅</legend>
         <div class="fields pixel-grid">
+          <label class="pixel pixel-all"><span>上下左右まとめて</span><input name="allPadding" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" placeholder="一括入力"><span class="unit">px</span></label>
           <label class="pixel"><span>上</span><input name="top" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
           <label class="pixel"><span>下</span><input name="bottom" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
           <label class="pixel"><span>左</span><input name="left" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
@@ -155,7 +157,7 @@
           <p class="hint" id="example"></p>
         </div>
       </fieldset>
-      <button class="primary" id="download" type="submit" disabled>ZIPをダウンロード</button>
+      <button class="primary" id="download" type="submit" disabled>ダウンロード</button>
       <p class="hint" id="status" role="status" aria-live="polite"></p>
     </form>
     <div class="workspace">
@@ -344,6 +346,16 @@ function queuePreview() {
 }
 
 function updateSettings(event) {
+  const target = event?.target;
+  const allPadding = fields.allPadding;
+  if (target === allPadding) {
+    if (allPadding.validity.valid && allPadding.value !== "") {
+      for (const side of directions) fields[side].valueAsNumber = allPadding.valueAsNumber;
+    }
+  } else if (!target || directions.includes(target.name)) {
+    const top = fields.top.valueAsNumber;
+    allPadding.value = directions.every(side => fields[side].valueAsNumber === top) ? String(top) : "";
+  }
   const solid = fields.fill.value === "solid";
   byId("colorFields").hidden = !solid;
   fields.hex.disabled = !solid;
@@ -361,7 +373,10 @@ function updateSettings(event) {
 function updateActions() {
   byId("filePanel").hidden = rows.size === 0;
   byId("filesTitle").textContent = "選択した画像（" + rows.size + "枚）";
-  byId("download").disabled = busy || !Array.from(rows.values()).some(row => row.ready);
+  const downloadButton = byId("download");
+  downloadButton.disabled = busy || !Array.from(rows.values()).some(row => row.ready);
+  downloadButton.textContent = rows.size > 1 ? "ZIPをダウンロード" :
+    rows.size === 1 ? "画像をダウンロード" : "ダウンロード";
   byId("choose").disabled = busy;
   byId("clear").disabled = busy;
   byId("drop").classList.toggle("disabled", busy);
@@ -543,11 +558,11 @@ async function encodeRow(row, options) {
   }
 }
 
-function saveZip(zip) {
-  const url = URL.createObjectURL(zip);
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "padded-images.zip";
+  link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
@@ -559,6 +574,7 @@ async function download(event) {
   if (busy || !settings.reportValidity()) return;
   const batch = Array.from(rows.values());
   if (!batch.length) return;
+  const asZip = batch.length > 1;
   const options = config();
   busy = true;
   updateActions();
@@ -577,15 +593,20 @@ async function download(event) {
         failures.push(row.file.name + "（" + (error instanceof DOMException ? "画像を処理できませんでした" : error.message) + "）");
       }
     }
-    if (entries.length) {
+    let success = "保存できる画像がありませんでした。";
+    if (entries.length && asZip) {
       setStatus("ZIPを作成中");
-      saveZip(await createZip(entries));
+      saveFile(await createZip(entries), "padded-images.zip");
+      success = entries.length + "枚をZIPにまとめました。";
+    } else if (entries.length) {
+      const { blob, name } = entries[0];
+      saveFile(blob, name);
+      success = name + "をダウンロードしました。";
     }
-    const success = entries.length ? entries.length + "枚をZIPにまとめました。" : "保存できる画像がありませんでした。";
     const failed = failures.length ? " " + failures.length + "枚を保存できませんでした。 " + failures.join("、") : "";
     setStatus(success + failed, Boolean(failures.length));
   } catch (error) {
-    setStatus(error.message || "ZIPを作成できませんでした。", true);
+    setStatus(error.message || "ダウンロードできませんでした。", true);
   } finally {
     busy = false;
     updateActions();
