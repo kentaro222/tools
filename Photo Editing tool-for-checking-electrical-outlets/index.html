@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>コンセント確認写真加工ツール ver.3.1</title>
+<style>
+:root{--primary:#2f6fed;--danger:#d83a3a;--bg:#eef1f5;--panel:#fff;--text:#1f2937;--muted:#6b7280;--border:#d7dce3;--accent:#00a6d6}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Helvetica Neue",Arial,"Yu Gothic UI",Meiryo,sans-serif;background:var(--bg);color:var(--text);user-select:none;overflow:hidden}
+header{height:56px;background:#18212f;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 18px;gap:16px}
+header h1{font-size:17px;margin:0;white-space:nowrap}
+header .status{font-size:12px;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app{height:calc(100vh - 56px);display:grid;grid-template-columns:230px minmax(420px,1fr) 310px;gap:12px;padding:12px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;min-height:0}
+.sidebar{display:flex;flex-direction:column}
+.sidebar-head,.tools-head{padding:12px;border-bottom:1px solid var(--border)}.batch-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.small-btn{border:1px solid var(--border);background:#f7f8fa;border-radius:6px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer}.small-btn.danger{background:#fff0f0;color:#a51d1d;border-color:#efcaca}.small-btn:disabled{opacity:.4;cursor:default}.drop-active{outline:3px dashed #2f6fed;outline-offset:-6px;background:#eef4ff!important}
+.file-btn{display:block;background:var(--primary);color:#fff;border:0;border-radius:7px;padding:10px 12px;text-align:center;font-weight:700;cursor:pointer}
+.file-btn:hover{filter:brightness(.95)}
+#imageInput{display:none}
+.thumb-list{padding:8px;overflow-y:auto;display:flex;flex-direction:column;gap:7px;min-height:0}
+.thumb{display:grid;grid-template-columns:22px 58px 1fr 26px;gap:7px;align-items:center;border:2px solid transparent;border-radius:8px;padding:5px;cursor:pointer;background:#f7f8fa}
+.thumb:hover{background:#eef3ff}.thumb.active{border-color:var(--primary);background:#edf3ff}
+.thumb img{width:58px;height:58px;object-fit:cover;border-radius:5px;background:#ddd}.thumb .meta{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px}.thumb-check{width:16px;height:16px;cursor:pointer}.thumb-delete{width:24px;height:24px;border:0;border-radius:5px;background:#f3d7d7;color:#a32020;cursor:pointer;font-weight:700;line-height:1}.thumb-delete:hover{background:#efc1c1}.thumb .name{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.thumb .sub{font-size:11px;color:var(--muted)}
+.workspace{display:flex;flex-direction:column;min-width:0;background:#252a31}
+.canvas-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden}
+canvas{display:block;max-width:100%;max-height:100%;background:#111;box-shadow:0 3px 18px rgba(0,0,0,.5);cursor:crosshair}
+.navbar{height:52px;background:#171b20;border-top:1px solid #3b414a;display:flex;align-items:center;justify-content:center;gap:10px;padding:7px 12px;color:#fff}
+.navbar button{border:1px solid #4b5563;background:#303741;color:#fff;border-radius:6px;padding:7px 14px;cursor:pointer}.navbar button:disabled{opacity:.35;cursor:default}.counter{font-size:13px;min-width:100px;text-align:center}
+.tools{overflow-y:auto;padding-bottom:14px}.tool-section{padding:14px;border-bottom:1px solid var(--border)}.tool-section h2{font-size:14px;margin:0 0 11px;color:#334155}.tool-section label{font-size:12px;font-weight:700;display:flex;justify-content:space-between;margin-bottom:6px}.tool-section input[type=range]{width:100%}
+.hint{font-size:11px;color:var(--muted);line-height:1.55;margin-top:7px}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}.mode-btn{border:1px solid var(--border);background:#f5f6f8;border-radius:7px;padding:9px 6px;font-weight:700;cursor:pointer}.mode-btn.active{background:var(--primary);border-color:var(--primary);color:#fff}.mode-btn.crop.active{background:var(--accent);border-color:var(--accent)}
+.action{width:100%;border:0;border-radius:7px;padding:10px;font-weight:700;cursor:pointer;margin-top:7px}.action.primary{background:var(--primary);color:#fff}.action.danger{background:var(--danger);color:#fff}.action.secondary{background:#e8ebef;color:#273142}.action:disabled{opacity:.4;cursor:default}
+.checkrow{display:flex!important;justify-content:flex-start!important;align-items:center;gap:8px;font-weight:600!important}.checkrow input{margin:0}
+.textfield{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px}
+.empty{color:#9aa3af;text-align:center;padding:30px 15px;font-size:13px;line-height:1.7}.kbd{border:1px solid #cbd0d7;border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:#f8fafc;color:#4b5563;font-size:10px}
+.badge{display:inline-block;border-radius:99px;padding:2px 6px;font-size:10px;font-weight:700}.badge.edited{background:#dff4e8;color:#166534}.badge.scaled{background:#e7efff;color:#2048a8}
+@media(max-width:1000px){.app{grid-template-columns:190px minmax(360px,1fr) 270px}}
+</style>
+</head>
+<body>
+<header><h1>コンセント確認写真加工ツール ver.3.1</h1><div id="topStatus" class="status">画像を複数選択して開始してください</div></header>
+<div class="app">
+  <aside class="panel sidebar">
+    <div class="sidebar-head">
+      <label class="file-btn" for="imageInput">＋ 写真をまとめて選択</label>
+      <input type="file" id="imageInput" accept="image/*" multiple>
+      <div class="batch-actions">
+        <button id="deleteSelectedBtn" class="small-btn danger" disabled>選択削除</button>
+        <button id="undoDeleteBtn" class="small-btn" disabled>削除を戻す</button>
+      </div>
+      <div class="hint">JPEG / PNG / WebP 等。追加選択もできます。A4資料向けに、読込時に長辺最大1800pxへ自動縮小します。ここへ画像ファイルをドラッグ＆ドロップして追加もできます。</div>
+    </div>
+    <div id="thumbList" class="thumb-list"><div class="empty">まだ写真がありません</div></div>
+  </aside>
+
+  <main class="panel workspace">
+    <div class="canvas-wrap"><canvas id="canvas" width="900" height="650"></canvas></div>
+    <div class="navbar">
+      <button id="prevBtn">← 前の写真</button><span id="counter" class="counter">0 / 0</span><button id="nextBtn">次の写真 →</button>
+    </div>
+  </main>
+
+  <aside class="panel tools">
+    <div class="tools-head"><strong>編集</strong></div>
+    <section class="tool-section">
+      <h2>写真名</h2>
+      <label for="imageNameInput">保存名 / 管理名</label>
+      <input id="imageNameInput" class="textfield" type="text" placeholder="例：客席上手コンセント">
+      <button id="removeCurrentBtn" class="action danger">現在の写真を一覧から削除</button>
+      <div class="hint">取り込み後に不要と分かった写真を一覧から外せます。保存前の整理用です。</div>
+      <div class="hint">画像ごとに自由な名前を付けられます。保存時とZIP内ファイル名に使います（拡張子不要）。</div>
+    </section>
+    <section class="tool-section">
+      <h2>操作モード</h2>
+      <div class="mode-grid"><button id="markModeBtn" class="mode-btn active">赤丸</button><button id="cropModeBtn" class="mode-btn crop">正方形切抜き</button></div>
+      <div id="modeHint" class="hint">画像をクリックすると赤丸を追加。赤丸をドラッグして移動できます。</div>
+    </section>
+    <section class="tool-section">
+      <h2>赤丸</h2>
+      <label>大きさ <span><span id="radiusVal">90</span> px</span></label><input id="radiusRange" type="range" min="20" max="520" value="90">
+      <label>赤線の太さ <span><span id="lineWidthVal">12</span> px</span></label><input id="lineWidthRange" type="range" min="3" max="60" value="12">
+      <label>白ぶちの太さ <span><span id="whiteWidthVal">10</span> px</span></label><input id="whiteWidthRange" type="range" min="0" max="60" value="10">
+      <button id="deleteMarkBtn" class="action danger" disabled>選択中の赤丸を削除</button>
+      <div class="hint">白ぶちは赤線の外側・内側に入ります。A4印刷なら少し太めが見やすいです。</div>
+    </section>
+    <section class="tool-section">
+      <h2>画像調整</h2>
+      <label>明るさ <span><span id="brightnessVal">100</span>%</span></label><input id="brightnessRange" type="range" min="40" max="220" value="100">
+      <button id="resetCurrentBtn" class="action secondary">この写真の編集をリセット</button>
+    </section>
+    <section class="tool-section">
+      <h2>保存</h2>
+      <label class="checkrow"><input id="cropOnSave" type="checkbox">正方形トリミングを適用</label>
+      <div class="hint">切抜きモードで枠を調整してからONにしてください。</div>
+      <button id="saveCurrentBtn" class="action primary">現在の1枚を保存</button>
+      <button id="saveZipBtn" class="action primary">全写真をZIPで一括保存</button>
+      <div class="hint">付けた写真名に「_加工済」を付けて保存します。ZIP処理も完全オフラインです。</div>
+    </section>
+  </aside>
+</div>
+<script>
+'use strict';
+const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+const imageInput=document.getElementById('imageInput'),thumbList=document.getElementById('thumbList'),sidebar=document.querySelector('.sidebar');
+const deleteSelectedBtn=document.getElementById('deleteSelectedBtn'),undoDeleteBtn=document.getElementById('undoDeleteBtn');
+const prevBtn=document.getElementById('prevBtn'),nextBtn=document.getElementById('nextBtn'),counter=document.getElementById('counter'),topStatus=document.getElementById('topStatus');
+const imageNameInput=document.getElementById('imageNameInput');
+const markModeBtn=document.getElementById('markModeBtn'),cropModeBtn=document.getElementById('cropModeBtn'),modeHint=document.getElementById('modeHint');
+const radiusRange=document.getElementById('radiusRange'),radiusVal=document.getElementById('radiusVal');
+const lineWidthRange=document.getElementById('lineWidthRange'),lineWidthVal=document.getElementById('lineWidthVal');
+const whiteWidthRange=document.getElementById('whiteWidthRange'),whiteWidthVal=document.getElementById('whiteWidthVal');
+const brightnessRange=document.getElementById('brightnessRange'),brightnessVal=document.getElementById('brightnessVal');
+const deleteMarkBtn=document.getElementById('deleteMarkBtn'),resetCurrentBtn=document.getElementById('resetCurrentBtn'),saveCurrentBtn=document.getElementById('saveCurrentBtn'),saveZipBtn=document.getElementById('saveZipBtn'),cropOnSave=document.getElementById('cropOnSave'),removeCurrentBtn=document.getElementById('removeCurrentBtn');
+
+const MAX_DIM=1800;
+const DEFAULT_RADIUS=90;
+const DEFAULT_LINE_WIDTH=12;
+const DEFAULT_WHITE_WIDTH=10;
+let items=[],currentIndex=-1,mode='mark',selectedMark=-1,drag=null;
+let deletedStack=[];
+
+function initEmpty(){canvas.width=900;canvas.height=650;ctx.fillStyle='#252a31';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#b7bec8';ctx.font='bold 24px sans-serif';ctx.textAlign='center';ctx.fillText('写真を選択してください',canvas.width/2,canvas.height/2);updateUI();}
+function current(){return currentIndex>=0?items[currentIndex]:null;}
+function baseName(name){return name.replace(/\.[^.]+$/,'');}
+function safeName(name){return name.replace(/[\\/:*?"<>|]/g,'_').trim()||'image';}
+function effectiveName(it){return (it.customName||'').trim() || baseName(it.originalName||it.name||'image');}
+function outputBaseName(it){const original=baseName(it.originalName||it.name||'image');const custom=(it.customName||'').trim();return safeName(custom && custom!==original ? custom : original+'_加工済');}
+function markEdited(it){it.edited=it.marks.length>0||it.brightness!==100||it.cropEnabled||effectiveName(it)!==baseName(it.originalName||it.name||'');}
+
+imageInput.addEventListener('change',async e=>{const files=[...e.target.files];e.target.value='';await addFiles(files);});
+
+async function addFiles(files){
+  const imageFiles=[...files].filter(f=>f.type&&f.type.startsWith('image/'));
+  if(!imageFiles.length)return;
+  let scaledCount=0;
+  topStatus.textContent=`${imageFiles.length}枚を読み込み中…`;
+  for(const file of imageFiles){
+    try{const item=await loadFile(file);items.push(item);if(item.scaled)scaledCount++;}
+    catch(err){console.error(err);alert(`${file.name} を読み込めませんでした`);}
+  }
+  if(currentIndex<0&&items.length)currentIndex=0;
+  renderThumbs();selectItem(currentIndex);
+  topStatus.textContent=`${items.length}枚 読み込み済み${scaledCount?`（今回${scaledCount}枚を長辺${MAX_DIM}pxに縮小）`:''}`;
+}
+
+['dragenter','dragover'].forEach(type=>sidebar.addEventListener(type,e=>{e.preventDefault();e.stopPropagation();sidebar.classList.add('drop-active');}));
+['dragleave','drop'].forEach(type=>sidebar.addEventListener(type,e=>{e.preventDefault();e.stopPropagation();sidebar.classList.remove('drop-active');}));
+sidebar.addEventListener('drop',async e=>{await addFiles([...e.dataTransfer.files]);});
+
+function loadFile(file){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(file);
+    const img=new Image();
+    img.onload=()=>{
+      let w=img.naturalWidth,h=img.naturalHeight,scaled=false;
+      if(w>MAX_DIM||h>MAX_DIM){
+        const r=Math.min(MAX_DIM/w,MAX_DIM/h);
+        w=Math.round(w*r);
+        h=Math.round(h*r);
+        scaled=true;
+      }
+      const off=document.createElement('canvas');
+      off.width=w;off.height=h;
+      off.getContext('2d').drawImage(img,0,0,w,h);
+      URL.revokeObjectURL(url);
+      const normalized=new Image();
+      normalized.onload=()=>{
+        const side=Math.min(w,h);
+        const base=baseName(file.name);
+        resolve({
+          name:file.name,
+          originalName:file.name,
+          customName:base,
+          img:normalized,
+          width:w,
+          height:h,
+          brightness:100,
+          marks:[],
+          crop:{x:(w-side)/2,y:(h-side)/2,size:side},
+          cropEnabled:false,
+          edited:false,
+          selectedForDelete:false,
+          scaled
+        });
+      };
+      normalized.onerror=reject;
+      normalized.src=off.toDataURL('image/jpeg',0.9);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('load failed'));};
+    img.src=url;
+  });
+}
+
+function renderThumbs(){
+  thumbList.innerHTML='';
+  if(!items.length){thumbList.innerHTML='<div class="empty">まだ写真がありません</div>';updateBatchButtons();return;}
+  items.forEach((it,i)=>{
+    const displayName=effectiveName(it);
+    const badges=[it.edited?'<span class="badge edited">編集済</span>':'',it.scaled?'<span class="badge scaled">縮小</span>':''].filter(Boolean).join(' ');
+    const div=document.createElement('div');
+    div.className='thumb'+(i===currentIndex?' active':'');
+    div.innerHTML=`<input class="thumb-check" type="checkbox" ${it.selectedForDelete?'checked':''} aria-label="削除対象に選択"><img src="${it.img.src}"><div class="meta"><div class="name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</div><div class="sub">${i+1} / ${items.length} ${badges}</div></div><button class="thumb-delete" title="この写真を削除" aria-label="この写真を削除">×</button>`;
+    const check=div.querySelector('.thumb-check'),del=div.querySelector('.thumb-delete');
+    check.addEventListener('click',e=>e.stopPropagation());
+    check.addEventListener('change',()=>{it.selectedForDelete=check.checked;updateBatchButtons();});
+    del.addEventListener('click',e=>{e.stopPropagation();deleteIndices([i]);});
+    div.addEventListener('click',e=>{if(e.target===check||e.target===del)return;selectItem(i);});
+    thumbList.appendChild(div);
+  });
+  updateBatchButtons();
+}
+function updateBatchButtons(){
+  const selected=items.filter(it=>it.selectedForDelete).length;
+  deleteSelectedBtn.disabled=selected===0;
+  deleteSelectedBtn.textContent=selected?`選択削除 (${selected})`:'選択削除';
+  undoDeleteBtn.disabled=deletedStack.length===0;
+}
+function deleteIndices(indices){
+  if(!indices.length)return;
+  const unique=[...new Set(indices)].filter(i=>i>=0&&i<items.length).sort((a,b)=>a-b);
+  if(!unique.length)return;
+  deletedStack.push(unique.map(i=>({index:i,item:items[i]})));
+  const oldIndex=currentIndex;
+  for(let j=unique.length-1;j>=0;j--)items.splice(unique[j],1);
+  selectedMark=-1;items.forEach(it=>it.selectedForDelete=false);
+  if(!items.length){currentIndex=-1;imageNameInput.value='';topStatus.textContent='画像を複数選択して開始してください';renderThumbs();initEmpty();updateUI();return;}
+  const removedBefore=unique.filter(i=>i<oldIndex).length;
+  currentIndex=Math.max(0,oldIndex-removedBefore);
+  if(currentIndex>=items.length)currentIndex=items.length-1;
+  renderThumbs();selectItem(currentIndex);topStatus.textContent=`${items.length}枚 読み込み済み`;
+}
+function undoDelete(){
+  const group=deletedStack.pop();if(!group)return;
+  for(const entry of group.sort((a,b)=>a.index-b.index)){const idx=Math.max(0,Math.min(entry.index,items.length));entry.item.selectedForDelete=false;items.splice(idx,0,entry.item);}
+  if(currentIndex<0)currentIndex=0;
+  renderThumbs();selectItem(Math.min(currentIndex,items.length-1));topStatus.textContent=`${items.length}枚 読み込み済み（削除を戻しました）`;
+}
+deleteSelectedBtn.onclick=()=>{const indices=[];items.forEach((it,i)=>{if(it.selectedForDelete)indices.push(i);});if(!indices.length)return;if(confirm(`${indices.length}枚を一覧から削除しますか？`))deleteIndices(indices);};
+undoDeleteBtn.onclick=undoDelete;
+function escapeHtml(s){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+function selectItem(i){
+  if(i<0||i>=items.length)return;
+  currentIndex=i;selectedMark=-1;
+  const it=current();
+  brightnessRange.value=it.brightness;brightnessVal.textContent=it.brightness;
+  cropOnSave.checked=it.cropEnabled;
+  imageNameInput.value=effectiveName(it);
+  radiusRange.value=DEFAULT_RADIUS;radiusVal.textContent=DEFAULT_RADIUS;
+  lineWidthRange.value=DEFAULT_LINE_WIDTH;lineWidthVal.textContent=DEFAULT_LINE_WIDTH;
+  whiteWidthRange.value=DEFAULT_WHITE_WIDTH;whiteWidthVal.textContent=DEFAULT_WHITE_WIDTH;
+  renderThumbs();draw();updateUI();
+}
+function updateUI(){
+  const has=!!current();
+  counter.textContent=has?`${currentIndex+1} / ${items.length}`:'0 / 0';
+  prevBtn.disabled=!has||currentIndex===0;
+  nextBtn.disabled=!has||currentIndex===items.length-1;
+  deleteMarkBtn.disabled=!has||selectedMark<0;
+  saveCurrentBtn.disabled=!has;
+  saveZipBtn.disabled=!items.length;
+  resetCurrentBtn.disabled=!has;
+  imageNameInput.disabled=!has;
+  removeCurrentBtn.disabled=!has;
+}
+prevBtn.onclick=()=>selectItem(currentIndex-1);nextBtn.onclick=()=>selectItem(currentIndex+1);
+imageNameInput.addEventListener('input',()=>{const it=current();if(!it)return;it.customName=imageNameInput.value.trim();markEdited(it);renderThumbs();});
+removeCurrentBtn.onclick=()=>{
+  if(currentIndex<0||!items.length)return;
+  const it=current(),name=effectiveName(it);
+  if(!confirm(`「${name}」を一覧から削除しますか？`))return;
+  deleteIndices([currentIndex]);
+};
+
+function setMode(m){mode=m;selectedMark=-1;markModeBtn.classList.toggle('active',m==='mark');cropModeBtn.classList.toggle('active',m==='crop');modeHint.textContent=m==='mark'?'画像をクリックすると赤丸を追加。赤丸をドラッグして移動できます。':'正方形の枠内をドラッグして移動。四隅をドラッグして大きさを変更できます。';canvas.style.cursor=m==='mark'?'crosshair':'default';draw();updateUI();}
+markModeBtn.onclick=()=>setMode('mark');cropModeBtn.onclick=()=>setMode('crop');
+
+radiusRange.oninput=()=>{radiusVal.textContent=radiusRange.value;if(selectedMark>=0&&current()){current().marks[selectedMark].r=+radiusRange.value;markEdited(current());draw();renderThumbs();}};
+lineWidthRange.oninput=()=>{lineWidthVal.textContent=lineWidthRange.value;if(selectedMark>=0&&current()){current().marks[selectedMark].lw=+lineWidthRange.value;markEdited(current());draw();renderThumbs();}};
+whiteWidthRange.oninput=()=>{whiteWidthVal.textContent=whiteWidthRange.value;if(selectedMark>=0&&current()){current().marks[selectedMark].ww=+whiteWidthRange.value;markEdited(current());draw();renderThumbs();}};
+brightnessRange.oninput=()=>{brightnessVal.textContent=brightnessRange.value;if(current()){current().brightness=+brightnessRange.value;markEdited(current());draw();renderThumbs();}};
+cropOnSave.onchange=()=>{if(current()){current().cropEnabled=cropOnSave.checked;markEdited(current());renderThumbs();}};
+
+deleteMarkBtn.onclick=deleteSelectedMark;
+function deleteSelectedMark(){const it=current();if(!it||selectedMark<0)return;it.marks.splice(selectedMark,1);selectedMark=-1;markEdited(it);draw();renderThumbs();updateUI();}
+document.addEventListener('keydown',e=>{if(e.key==='Delete'&&selectedMark>=0){e.preventDefault();deleteSelectedMark();}if(e.key==='ArrowLeft'&&e.altKey)selectItem(currentIndex-1);if(e.key==='ArrowRight'&&e.altKey)selectItem(currentIndex+1);});
+
+resetCurrentBtn.onclick=()=>{
+  const it=current();if(!it)return;
+  if(!confirm('この写真の赤丸・明るさ・トリミング設定をすべてリセットしますか？'))return;
+  const side=Math.min(it.width,it.height);
+  it.brightness=100;it.marks=[];it.crop={x:(it.width-side)/2,y:(it.height-side)/2,size:side};it.cropEnabled=false;it.customName=baseName(it.originalName);it.edited=false;selectedMark=-1;
+  brightnessRange.value=100;brightnessVal.textContent='100';cropOnSave.checked=false;imageNameInput.value=it.customName;
+  draw();renderThumbs();updateUI();
+};
+
+function draw(drawUI=true){const it=current();if(!it){initEmpty();return;}canvas.width=it.width;canvas.height=it.height;ctx.save();ctx.filter=`brightness(${it.brightness}%)`;ctx.drawImage(it.img,0,0,it.width,it.height);ctx.restore();drawMarks(ctx,it,drawUI&&mode==='mark');if(drawUI&&mode==='crop')drawCropOverlay(it);}
+function drawMarks(target,it,showSelection){
+  for(let i=0;i<it.marks.length;i++){
+    const m=it.marks[i];
+    const whiteExtra=(m.ww??DEFAULT_WHITE_WIDTH);
+    target.save();
+    target.beginPath();
+    target.arc(m.x,m.y,m.r,0,Math.PI*2);
+    if(whiteExtra>0){
+      target.strokeStyle='#ffffff';
+      target.lineWidth=m.lw + whiteExtra*2;
+      target.lineCap='round';
+      target.lineJoin='round';
+      target.stroke();
+      target.beginPath();
+      target.arc(m.x,m.y,m.r,0,Math.PI*2);
+    }
+    target.strokeStyle='#ff0000';
+    target.lineWidth=m.lw;
+    target.lineCap='round';
+    target.lineJoin='round';
+    target.stroke();
+    if(showSelection&&i===selectedMark){
+      target.setLineDash([10,7]);
+      target.strokeStyle='#00d2ff';
+      target.lineWidth=Math.max(2,screenToCanvas(3));
+      target.beginPath();
+      target.arc(m.x,m.y,m.r + (m.lw/2) + whiteExtra + 10,0,Math.PI*2);
+      target.stroke();
+    }
+    target.restore();
+  }
+}
+function drawCropOverlay(it){const c=it.crop;ctx.save();ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.clearRect(c.x,c.y,c.size,c.size);ctx.filter=`brightness(${it.brightness}%)`;ctx.drawImage(it.img,c.x,c.y,c.size,c.size,c.x,c.y,c.size,c.size);ctx.filter='none';drawMarks(ctx,it,false);ctx.strokeStyle='#00d2ff';ctx.lineWidth=screenToCanvas(3);ctx.strokeRect(c.x,c.y,c.size,c.size);const hs=screenToCanvas(18);for(const [x,y] of cropCorners(c)){ctx.fillStyle='#fff';ctx.fillRect(x-hs/2-2,y-hs/2-2,hs+4,hs+4);ctx.fillStyle='#00d2ff';ctx.fillRect(x-hs/2,y-hs/2,hs,hs);}ctx.restore();}
+function cropCorners(c){return[[c.x,c.y],[c.x+c.size,c.y],[c.x+c.size,c.y+c.size],[c.x,c.y+c.size]];}
+function screenToCanvas(px){const r=canvas.getBoundingClientRect();return px*(canvas.width/r.width);}
+function pointFromEvent(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height};}
+function hitMark(p){const it=current();for(let i=it.marks.length-1;i>=0;i--){const m=it.marks[i],ww=(m.ww??DEFAULT_WHITE_WIDTH),outer=m.r + (m.lw/2) + ww;const d=Math.hypot(p.x-m.x,p.y-m.y);if(d<=outer+screenToCanvas(12))return i;}return-1;}
+function cropHit(p){const it=current(),c=it.crop,hs=screenToCanvas(22);const corners=cropCorners(c);for(let i=0;i<corners.length;i++)if(Math.abs(p.x-corners[i][0])<=hs&&Math.abs(p.y-corners[i][1])<=hs)return 'corner-'+i;if(p.x>=c.x&&p.x<=c.x+c.size&&p.y>=c.y&&p.y<=c.y+c.size)return'move';return null;}
+
+canvas.addEventListener('mousedown',e=>{
+  const it=current();if(!it)return;
+  const p=pointFromEvent(e);
+  if(mode==='mark'){
+    const hit=hitMark(p);
+    if(hit>=0){
+      selectedMark=hit;
+      const m=it.marks[hit];
+      radiusRange.value=m.r;radiusVal.textContent=Math.round(m.r);
+      lineWidthRange.value=m.lw;lineWidthVal.textContent=Math.round(m.lw);
+      whiteWidthRange.value=(m.ww??DEFAULT_WHITE_WIDTH);whiteWidthVal.textContent=Math.round(m.ww??DEFAULT_WHITE_WIDTH);
+      drag={type:'mark',index:hit,offX:p.x-m.x,offY:p.y-m.y};
+    }else{
+      const m={x:p.x,y:p.y,r:+radiusRange.value,lw:+lineWidthRange.value,ww:+whiteWidthRange.value};
+      it.marks.push(m);
+      selectedMark=it.marks.length-1;
+      drag={type:'mark',index:selectedMark,offX:0,offY:0};
+      markEdited(it);renderThumbs();
+    }
+    draw();updateUI();
+  }else{
+    const hit=cropHit(p);
+    if(hit)drag={type:'crop',hit,start:p,orig:{...it.crop}};
+  }
+});
+window.addEventListener('mousemove',e=>{
+  const it=current();if(!it)return;
+  const p=pointFromEvent(e);
+  if(!drag){updateCursor(p);return;}
+  if(drag.type==='mark'){
+    const m=it.marks[drag.index];
+    if(m){m.x=Math.max(0,Math.min(it.width,p.x-drag.offX));m.y=Math.max(0,Math.min(it.height,p.y-drag.offY));markEdited(it);draw();}
+  }else if(drag.type==='crop'){
+    const dx=p.x-drag.start.x,dy=p.y-drag.start.y,o=drag.orig;
+    if(drag.hit==='move'){
+      it.crop.x=Math.max(0,Math.min(it.width-o.size,o.x+dx));
+      it.crop.y=Math.max(0,Math.min(it.height-o.size,o.y+dy));
+    }else{
+      const idx=+drag.hit.split('-')[1];let anchorX,anchorY,newSize,minSide=Math.min(50,it.width,it.height);
+      if(idx===0){anchorX=o.x+o.size;anchorY=o.y+o.size;newSize=Math.max(minSide,Math.max(anchorX-p.x,anchorY-p.y));newSize=Math.min(newSize,anchorX,anchorY);it.crop={x:anchorX-newSize,y:anchorY-newSize,size:newSize};}
+      if(idx===1){anchorX=o.x;anchorY=o.y+o.size;newSize=Math.max(minSide,Math.max(p.x-anchorX,anchorY-p.y));newSize=Math.min(newSize,it.width-anchorX,anchorY);it.crop={x:anchorX,y:anchorY-newSize,size:newSize};}
+      if(idx===2){anchorX=o.x;anchorY=o.y;newSize=Math.max(minSide,Math.max(p.x-anchorX,p.y-anchorY));newSize=Math.min(newSize,it.width-anchorX,it.height-anchorY);it.crop={x:anchorX,y:anchorY,size:newSize};}
+      if(idx===3){anchorX=o.x+o.size;anchorY=o.y;newSize=Math.max(minSide,Math.max(anchorX-p.x,p.y-anchorY));newSize=Math.min(newSize,anchorX,it.height-anchorY);it.crop={x:anchorX-newSize,y:anchorY,size:newSize};}
+    }
+    draw();
+  }
+});
+window.addEventListener('mouseup',()=>{drag=null;});
+function updateCursor(p){if(!current())return;if(mode==='mark'){canvas.style.cursor=hitMark(p)>=0?'grab':'crosshair';}else{const h=cropHit(p);canvas.style.cursor=h==='move'?'move':h&&h.startsWith('corner')?'nwse-resize':'default';}}
+
+function renderOutput(it,type='jpeg'){
+  const crop=it.cropEnabled?it.crop:{x:0,y:0,size:null};
+  const w=it.cropEnabled?Math.round(crop.size):it.width,h=it.cropEnabled?Math.round(crop.size):it.height;
+  const out=document.createElement('canvas');out.width=w;out.height=h;const o=out.getContext('2d');
+  o.fillStyle='#fff';o.fillRect(0,0,w,h);
+  o.save();o.filter=`brightness(${it.brightness}%)`;
+  if(it.cropEnabled)o.drawImage(it.img,crop.x,crop.y,crop.size,crop.size,0,0,w,h);else o.drawImage(it.img,0,0,w,h);
+  o.restore();
+  o.save();if(it.cropEnabled)o.translate(-crop.x,-crop.y);drawMarks(o,it,false);o.restore();
+  return new Promise(resolve=>out.toBlob(resolve,type==='png'?'image/png':'image/jpeg',0.92));
+}
+
+saveCurrentBtn.onclick=async()=>{const it=current();if(!it)return;it.cropEnabled=cropOnSave.checked;markEdited(it);const blob=await renderOutput(it,'jpeg');downloadBlob(blob,`${outputBaseName(it)}.jpg`);renderThumbs();};
+function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+
+saveZipBtn.onclick=async()=>{
+  if(!items.length)return;
+  saveZipBtn.disabled=true;const old=saveZipBtn.textContent;
+  try{
+    const files=[];
+    for(let i=0;i<items.length;i++){
+      topStatus.textContent=`一括保存用画像を作成中 ${i+1} / ${items.length}`;
+      const blob=await renderOutput(items[i],'jpeg');
+      files.push({name:`${outputBaseName(items[i])}.jpg`,data:new Uint8Array(await blob.arrayBuffer())});
+      await new Promise(r=>setTimeout(r,0));
+    }
+    topStatus.textContent='ZIPファイルを作成中…';
+    const zip=makeZip(files);
+    downloadBlob(new Blob([zip],{type:'application/zip'}),`コンセント確認写真_加工済_${dateStamp()}.zip`);
+    topStatus.textContent=`${items.length}枚をZIPで保存しました`;
+  }catch(err){
+    console.error(err);alert('一括保存に失敗しました。');topStatus.textContent='一括保存に失敗しました';
+  }finally{saveZipBtn.textContent=old;saveZipBtn.disabled=false;}
+};
+function dateStamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;}
+
+// 無圧縮ZIP writer（外部ライブラリ不要）
+function makeZip(files){const local=[],central=[];let offset=0;for(const f of files){const name=new TextEncoder().encode(f.name),crc=crc32(f.data),size=f.data.length;const lh=new Uint8Array(30+name.length),lv=new DataView(lh.buffer);lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);lv.setUint16(10,0,true);lv.setUint16(12,0,true);lv.setUint32(14,crc,true);lv.setUint32(18,size,true);lv.setUint32(22,size,true);lv.setUint16(26,name.length,true);lh.set(name,30);local.push(lh,f.data);const ch=new Uint8Array(46+name.length),cv=new DataView(ch.buffer);cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);cv.setUint16(12,0,true);cv.setUint16(14,0,true);cv.setUint32(16,crc,true);cv.setUint32(20,size,true);cv.setUint32(24,size,true);cv.setUint16(28,name.length,true);cv.setUint32(42,offset,true);ch.set(name,46);central.push(ch);offset+=lh.length+size;}const centralSize=central.reduce((s,a)=>s+a.length,0),end=new Uint8Array(22),ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);return concatBytes([...local,...central,end]);}
+function concatBytes(arrs){const total=arrs.reduce((s,a)=>s+a.length,0),out=new Uint8Array(total);let o=0;for(const a of arrs){out.set(a,o);o+=a.length;}return out;}
+const CRC_TABLE=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(bytes){let c=0xffffffff;for(const b of bytes)c=CRC_TABLE[(c^b)&0xff]^(c>>>8);return(c^0xffffffff)>>>0;}
+
+initEmpty();
+</script>
+</body>
+</html>
