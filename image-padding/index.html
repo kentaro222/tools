@@ -147,7 +147,12 @@
       <fieldset>
         <legend>ファイル名</legend>
         <div class="fields">
-          <div class="segmented">
+          <div class="pixel-grid">
+            <label class="pixel"><span>先頭から削除</span><input name="trimStart" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">文字</span></label>
+            <label class="pixel"><span>末尾から削除</span><input name="trimEnd" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">文字</span></label>
+          </div>
+          <p class="hint">拡張子を除いた名前から指定文字数を削除します。削除後に文字列を追加できます。名前が空になる場合は image を使用します。</p>
+          <div class="segmented" style="margin-top:9px">
             <label><input type="radio" name="naming" value="original" checked><span>元の名前</span></label>
             <label><input type="radio" name="naming" value="prefix"><span>先頭に追加</span></label>
             <label><input type="radio" name="naming" value="suffix"><span>末尾に追加</span></label>
@@ -207,7 +212,9 @@ function config() {
     ...padding,
     color: fields.fill.value === "solid" ? fields.hex.value : null,
     naming: fields.naming.value,
-    affix: fields.affix.value
+    affix: fields.affix.value,
+    trimStart: fields.trimStart.valueAsNumber,
+    trimEnd: fields.trimEnd.valueAsNumber
   };
 }
 
@@ -246,7 +253,13 @@ function outputFormat(file, options) {
 
 function outputName(file, options, extension) {
   const dot = file.name.lastIndexOf(".");
-  const stem = dot > 0 ? file.name.slice(0, dot) : file.name;
+  const originalStem = dot > 0 ? file.name.slice(0, dot) : file.name;
+  const characters = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(originalStem), part => part.segment)
+    : Array.from(originalStem);
+  const start = Math.max(0, options.trimStart || 0);
+  const end = Math.max(0, options.trimEnd || 0);
+  const stem = characters.slice(start, Math.max(start, characters.length - end)).join("");
   const prefix = options.naming === "prefix" ? options.affix : "";
   const suffix = options.naming === "suffix" ? options.affix : "";
   const sanitized = (prefix + stem + suffix)
@@ -387,7 +400,9 @@ function updateSettings(event) {
   fields.affix.disabled = !rename;
   const options = config();
   const example = { name: "sample.png", type: "image/png" };
-  byId("example").textContent = rename ? "例 " + outputName(example, options, "png") : "";
+  const showExample = rename || options.trimStart > 0 || options.trimEnd > 0;
+  byId("example").textContent = showExample && settings.checkValidity()
+    ? "例 " + example.name + " → " + outputName(example, options, "png") : "";
   queuePreview();
 }
 
