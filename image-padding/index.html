@@ -114,21 +114,22 @@
 <header><div class="wrap"><span class="mark" aria-hidden="true"></span>画像の余白ツール</div></header>
 <main class="wrap">
   <div class="intro">
-    <h1>画像に余白をまとめて追加</h1>
-    <p>上下左右の余白をピクセル単位で指定できます。1枚なら画像ファイル、複数枚ならZIPで保存します。</p>
+    <h1>画像の余白追加・切り抜き</h1>
+    <p>上下左右をピクセル単位で指定できます。正の整数で余白を追加し、負の整数で切り抜きます。1枚なら画像ファイル、複数枚ならZIPで保存します。</p>
   </div>
   <div class="layout">
     <form id="settings" class="card">
-      <h2>余白の設定</h2>
+      <h2>余白・切り抜きの設定</h2>
       <fieldset>
-        <legend>余白の幅</legend>
+        <legend>調整幅</legend>
         <div class="fields pixel-grid">
-          <label class="pixel pixel-all"><span>上下左右まとめて</span><input name="allPadding" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" placeholder="一括入力"><span class="unit">px</span></label>
-          <label class="pixel"><span>上</span><input name="top" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
-          <label class="pixel"><span>下</span><input name="bottom" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
-          <label class="pixel"><span>左</span><input name="left" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
-          <label class="pixel"><span>右</span><input name="right" type="number" inputmode="numeric" min="0" max="16384" step="1" value="0" required><span class="unit">px</span></label>
+          <label class="pixel pixel-all"><span>上下左右まとめて</span><input name="allPadding" type="number" inputmode="text" min="-16384" max="16384" step="1" value="0" placeholder="一括入力"><span class="unit">px</span></label>
+          <label class="pixel"><span>上</span><input name="top" type="number" inputmode="text" min="-16384" max="16384" step="1" value="0" required><span class="unit">px</span></label>
+          <label class="pixel"><span>下</span><input name="bottom" type="number" inputmode="text" min="-16384" max="16384" step="1" value="0" required><span class="unit">px</span></label>
+          <label class="pixel"><span>左</span><input name="left" type="number" inputmode="text" min="-16384" max="16384" step="1" value="0" required><span class="unit">px</span></label>
+          <label class="pixel"><span>右</span><input name="right" type="number" inputmode="text" min="-16384" max="16384" step="1" value="0" required><span class="unit">px</span></label>
         </div>
+        <p class="hint">例：100 で余白を追加、-100 で端から100 px切り抜きます。</p>
       </fieldset>
       <fieldset>
         <legend>余白の色</legend>
@@ -170,7 +171,7 @@
       <section class="card panel" aria-labelledby="previewTitle">
         <div class="panel-head"><h2 id="previewTitle">プレビュー</h2></div>
         <div class="board">
-          <canvas id="preview" role="img" aria-label="余白を追加した画像のプレビュー" hidden></canvas>
+          <canvas id="preview" role="img" aria-label="余白追加・切り抜き後の画像のプレビュー" hidden></canvas>
           <p id="previewEmpty" class="empty">画像を追加すると、ここで仕上がりを確認できます。</p>
         </div>
         <div class="preview-meta" id="previewMeta" hidden><span id="previewName"></span><span id="previewSize"></span></div>
@@ -211,9 +212,21 @@ function config() {
 }
 
 function dimensions(image, options) {
+  const cropLeft = Math.max(0, -options.left);
+  const cropRight = Math.max(0, -options.right);
+  const cropTop = Math.max(0, -options.top);
+  const cropBottom = Math.max(0, -options.bottom);
+  const sourceWidth = image.width - cropLeft - cropRight;
+  const sourceHeight = image.height - cropTop - cropBottom;
+  if (sourceWidth < 1 || sourceHeight < 1) {
+    throw new Error("切り抜き幅が大きすぎます（画像を1 px以上残してください）");
+  }
   return {
     width: image.width + options.left + options.right,
-    height: image.height + options.top + options.bottom
+    height: image.height + options.top + options.bottom,
+    cropLeft, cropTop, sourceWidth, sourceHeight,
+    x: Math.max(0, options.left),
+    y: Math.max(0, options.top)
   };
 }
 
@@ -265,7 +278,7 @@ function uniqueName(name, used) {
 }
 
 function paint(canvas, image, options, scale = 1) {
-  const { width, height } = dimensions(image, options);
+  const { width, height, cropLeft, cropTop, sourceWidth, sourceHeight, x, y } = dimensions(image, options);
   canvas.width = Math.max(1, Math.ceil(width * scale));
   canvas.height = Math.max(1, Math.ceil(height * scale));
   const context = canvas.getContext("2d");
@@ -273,12 +286,13 @@ function paint(canvas, image, options, scale = 1) {
   context.scale(canvas.width / width, canvas.height / height);
   if (options.color) {
     context.fillStyle = options.color;
-    context.fillRect(0, 0, width, options.top);
-    context.fillRect(0, options.top + image.height, width, options.bottom);
-    context.fillRect(0, options.top, options.left, image.height);
-    context.fillRect(options.left + image.width, options.top, options.right, image.height);
+    context.fillRect(0, 0, width, y);
+    context.fillRect(0, y + sourceHeight, width, height - y - sourceHeight);
+    context.fillRect(0, y, x, sourceHeight);
+    context.fillRect(x + sourceWidth, y, width - x - sourceWidth, sourceHeight);
   }
-  context.drawImage(image.source, options.left, options.top, image.width, image.height);
+  context.drawImage(image.source, cropLeft, cropTop, sourceWidth, sourceHeight,
+    x, y, sourceWidth, sourceHeight);
 }
 
 async function decode(row) {
@@ -323,7 +337,14 @@ async function renderPreview() {
   try {
     image = await decode(row);
     if (version !== previewVersion) return;
-    const { width, height } = dimensions(image, options);
+    let size;
+    try {
+      size = dimensions(image, options);
+    } catch (error) {
+      showEmpty(error.message);
+      return;
+    }
+    const { width, height } = size;
     const scale = Math.min(1, 1000 / Math.max(width, height));
     paint(preview, image, options, scale);
     const format = outputFormat(row.file, options);
